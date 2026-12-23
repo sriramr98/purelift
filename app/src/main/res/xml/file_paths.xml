@@ -1,0 +1,4 @@
+<paths>
+    <files-path name="progress_photos" path="progress_photos/" />
+    <cache-path name="camera_cache" path="camera/" />
+</paths>

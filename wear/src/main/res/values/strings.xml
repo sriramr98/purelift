@@ -1,0 +1,5 @@
+<resources>
+    <string name="app_name">PureLift</string>
+    <string name="tile_label">PureLift Routines</string>
+    <string name="complication_label">PureLift Weekly Goal</string>
+</resources>
