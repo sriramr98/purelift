@@ -6,10 +6,13 @@ on:
     tags: [ 'v*' ]
   pull_request:
     branches: [ main ]
+  workflow_dispatch:
 
 jobs:
   build:
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -50,6 +53,24 @@ jobs:
           name: purelift-wear-debug
           path: artifacts/purelift-wear-debug.apk
 
+      - name: Publish Rolling Latest Pre-release (on main)
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: latest
+          name: PureLift Latest Build (main)
+          prerelease: true
+          make_latest: "false"
+          body: |
+            Automated build from `main` (${{ github.sha }}).
+
+            Download and install both APKs (signed with the same CI debug key for Wearable Data Layer sync):
+            - **Galaxy S25 Ultra**: `purelift-phone-debug.apk`
+            - **Galaxy Watch Ultra**: `purelift-wear-debug.apk`
+          files: |
+            artifacts/purelift-phone-debug.apk
+            artifacts/purelift-wear-debug.apk
+
       - name: Attach APKs to GitHub Release (on tags)
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
@@ -57,3 +78,20 @@ jobs:
           files: |
             artifacts/purelift-phone-debug.apk
             artifacts/purelift-wear-debug.apk
+
+      - name: Write Build Summary
+        run: |
+          PHONE_SIZE=$(du -h artifacts/purelift-phone-debug.apk | cut -f1)
+          WEAR_SIZE=$(du -h artifacts/purelift-wear-debug.apk | cut -f1)
+          {
+            echo "## PureLift APK Build Summary"
+            echo ""
+            echo "| Target | File | Size |"
+            echo "| --- | --- | --- |"
+            echo "| Samsung Galaxy S25 Ultra | \`purelift-phone-debug.apk\` | ${PHONE_SIZE} |"
+            echo "| Samsung Galaxy Watch Ultra | \`purelift-wear-debug.apk\` | ${WEAR_SIZE} |"
+            echo ""
+            echo "### Downloads"
+            echo "- Direct APK downloads (works in GitHub Mobile app): https://github.com/${{ github.repository }}/releases"
+            echo "- Workflow artifacts are also attached to this run (visible on github.com desktop/mobile web under **Artifacts**)."
+          } >> "$GITHUB_STEP_SUMMARY"
