@@ -24,7 +24,13 @@ class WatchWearListenerService : WearableListenerService() {
                     when (path) {
                         WearSyncPaths.ROUTINES -> app.localStore.saveRoutinesJson(raw)
                         WearSyncPaths.QUICK_EXERCISES -> app.localStore.saveQuickExercisesJson(raw)
-                        WearSyncPaths.SUMMARY -> app.localStore.saveSummaryJson(raw)
+                        WearSyncPaths.SUMMARY -> {
+                            app.localStore.saveSummaryJson(raw)
+                            runCatching {
+                                val summary = app.wearClient.json.decodeFromString<com.purelift.core.sync.ComplicationSummaryPayload>(raw)
+                                com.purelift.wear.crash.WearCrashTracker.updateSyncedDsn(app, summary.sentryDsn)
+                            }
+                        }
                         WearSyncPaths.ACTIVE_SESSION -> {
                             val incoming = runCatching {
                                 app.wearClient.json.decodeFromString<ActiveSessionSyncState>(raw)

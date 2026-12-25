@@ -54,28 +54,31 @@ class WearMainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
-        ambientObserver = AmbientLifecycleObserver(
-            this,
-            object : AmbientLifecycleObserver.AmbientLifecycleCallback {
-                override fun onEnterAmbient(ambientDetails: AmbientLifecycleObserver.AmbientDetails) {
-                    isAmbientState.value = true
-                }
+        runCatching {
+            ambientObserver = AmbientLifecycleObserver(
+                this,
+                object : AmbientLifecycleObserver.AmbientLifecycleCallback {
+                    override fun onEnterAmbient(ambientDetails: AmbientLifecycleObserver.AmbientDetails) {
+                        isAmbientState.value = true
+                    }
 
-                override fun onExitAmbient() {
-                    isAmbientState.value = false
-                }
+                    override fun onExitAmbient() {
+                        isAmbientState.value = false
+                    }
 
-                override fun onUpdateAmbient() = Unit
-            },
-        )
-        lifecycle.addObserver(ambientObserver)
-
-        requestSensorPermissions()
+                    override fun onUpdateAmbient() = Unit
+                },
+            )
+            lifecycle.addObserver(ambientObserver)
+        }
 
         val app = application as PureLiftWearApp
         handleLaunchIntent(intent, app)
 
         setContent {
+            LaunchedEffect(Unit) {
+                runCatching { requestSensorPermissions() }
+            }
             MaterialTheme(
                 colors = Colors(
                     primary = Color(0xFF2F81F7),

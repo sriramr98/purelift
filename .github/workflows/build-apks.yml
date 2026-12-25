@@ -33,7 +33,9 @@ jobs:
           "$SDKMANAGER" "platforms;android-36" "build-tools;35.0.0"
 
       - name: Run Unit Tests & Build Phone + Watch APKs
-        run: ./gradlew :core:domain:test :core:sync:testDebugUnitTest :core:backup:testDebugUnitTest :app:assembleDebug :wear:assembleDebug
+        env:
+          SENTRY_DSN: ${{ secrets.SENTRY_DSN }}
+        run: ./gradlew :core:domain:test :core:sync:testDebugUnitTest :core:backup:testDebugUnitTest :app:testDebugUnitTest :wear:testDebugUnitTest :app:assembleDebug :wear:assembleDebug
 
       - name: Prepare APK Artifacts
         run: |

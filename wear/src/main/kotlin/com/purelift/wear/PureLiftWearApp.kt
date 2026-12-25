@@ -7,7 +7,9 @@ import com.purelift.core.model.SetType
 import com.purelift.core.model.SideMode
 import com.purelift.core.model.WorkoutPhase
 import com.purelift.core.sync.*
+import com.purelift.wear.crash.WearCrashTracker
 import com.purelift.wear.data.WatchLocalStore
+import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -17,7 +19,10 @@ import kotlinx.coroutines.launch
 import java.util.UUID
 
 class PureLiftWearApp : Application() {
-    val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val exceptionHandler = CoroutineExceptionHandler { _, throwable ->
+        WearCrashTracker.captureException(throwable, "wearScope")
+    }
+    val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO + exceptionHandler)
     lateinit var localStore: WatchLocalStore
         private set
     lateinit var wearClient: WearDataLayerClient
@@ -36,9 +41,12 @@ class PureLiftWearApp : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        WearCrashTracker.install(this, BuildConfig.SENTRY_DSN)
         localStore = WatchLocalStore(this)
         wearClient = WearDataLayerClient(this)
-        scope.launch { flushPendingWorkouts() }
+        scope.launch {
+            runCatching { flushPendingWorkouts() }
+        }
     }
 
     fun updateLiveMetrics(workoutId: String, bpm: Int?, activeKcal: Double?, totalKcal: Double?) {

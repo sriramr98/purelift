@@ -13,16 +13,25 @@ import kotlinx.serialization.json.Json
 
 class WearDataLayerClient(context: Context) {
     private val appContext = context.applicationContext
-    private val dataClient: DataClient = Wearable.getDataClient(appContext)
-    private val messageClient: MessageClient = Wearable.getMessageClient(appContext)
-    private val nodeClient: NodeClient = Wearable.getNodeClient(appContext)
+    private val dataClient: DataClient? by lazy {
+        runCatching { Wearable.getDataClient(appContext) }.getOrNull()
+    }
+    private val messageClient: MessageClient? by lazy {
+        runCatching { Wearable.getMessageClient(appContext) }.getOrNull()
+    }
+    private val nodeClient: NodeClient? by lazy {
+        runCatching { Wearable.getNodeClient(appContext) }.getOrNull()
+    }
 
     val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
 
-    suspend fun getConnectedNodes(): List<Node> =
-        runCatching { nodeClient.connectedNodes.await() }.getOrDefault(emptyList())
+    suspend fun getConnectedNodes(): List<Node> {
+        val client = nodeClient ?: return emptyList()
+        return runCatching { client.connectedNodes.await() }.getOrDefault(emptyList())
+    }
 
     suspend fun putDataJson(path: String, payloadJson: String, urgent: Boolean = false): Boolean {
+        val client = dataClient ?: return false
         return runCatching {
             val req = PutDataMapRequest.create(path).apply {
                 dataMap.putString(WearSyncPaths.KEY_PAYLOAD, payloadJson)
@@ -30,26 +39,28 @@ class WearDataLayerClient(context: Context) {
             }.asPutDataRequest().apply {
                 if (urgent) setUrgent()
             }
-            dataClient.putDataItem(req).await()
+            client.putDataItem(req).await()
             true
         }.getOrDefault(false)
     }
 
     suspend fun deleteDataPath(path: String): Boolean {
+        val client = dataClient ?: return false
         return runCatching {
             val uri = PutDataMapRequest.create(path).uri
-            dataClient.deleteDataItems(uri).await()
+            client.deleteDataItems(uri).await()
             true
         }.getOrDefault(false)
     }
 
     suspend fun sendMessageToAllNodes(path: String, payloadJson: String): Int {
+        val client = messageClient ?: return 0
         val nodes = getConnectedNodes()
         var sent = 0
         val bytes = payloadJson.encodeToByteArray()
         for (node in nodes) {
             val ok = runCatching {
-                messageClient.sendMessage(node.id, path, bytes).await()
+                client.sendMessage(node.id, path, bytes).await()
                 true
             }.getOrDefault(false)
             if (ok) sent++

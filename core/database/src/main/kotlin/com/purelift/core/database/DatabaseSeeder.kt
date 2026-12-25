@@ -1,5 +1,6 @@
 package com.purelift.core.database
 
+import android.content.Context
 import com.purelift.core.database.entity.MobilityPresetEntity
 import com.purelift.core.database.entity.MobilityPresetItemEntity
 import com.purelift.core.domain.ExerciseCatalogLoader
@@ -10,10 +11,15 @@ import com.purelift.core.model.WorkoutPhase
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-class DatabaseSeeder(private val db: PureLiftDatabase) {
+class DatabaseSeeder(
+    private val db: PureLiftDatabase,
+    private val appContext: Context? = null,
+) {
 
     suspend fun ensureSeeded() = withContext(Dispatchers.IO) {
-        val catalog = ExerciseCatalogLoader.loadDefaultCatalog()
+        val catalog = ExerciseCatalogLoader.loadDefaultCatalog {
+            runCatching { appContext?.assets?.open("exercises_catalog.json") }.getOrNull()
+        }
         db.exerciseDao().insertAllIgnore(catalog.map { it.toEntity() })
         db.analyticsDao().insertMuscleTargetsIgnore(MuscleVolumeCalculator.defaultWeeklyTargets().map { it.toEntity() })
 

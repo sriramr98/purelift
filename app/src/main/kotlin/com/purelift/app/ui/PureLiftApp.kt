@@ -51,8 +51,42 @@ fun PureLiftApp(container: AppContainer, activity: FragmentActivity) {
     val activeWorkout by container.workoutRepo.observeActiveWorkout().collectAsState(initial = null)
     val restTimer by container.restTimer.state.collectAsState()
     val isSeeded by container.isSeeded.collectAsState()
+    val startupError by container.startupError.collectAsState()
 
     val showBottomBar = bottomTabs.any { it.route == currentRoute }
+
+    startupError?.let { errorText ->
+        val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
+        Box(
+            modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).padding(20.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
+                Text("Startup Error", style = MaterialTheme.typography.headlineSmall, color = PureLiftColors.DangerRed, fontWeight = FontWeight.Bold)
+                Text(
+                    errorText.take(1600),
+                    style = MaterialTheme.typography.bodySmall,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 360.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(MaterialTheme.colorScheme.surfaceContainer)
+                        .padding(12.dp),
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                    OutlinedButton(
+                        onClick = { clipboard.setText(androidx.compose.ui.text.AnnotatedString(errorText)) },
+                        modifier = Modifier.weight(1f),
+                    ) { Text("Copy Error") }
+                    Button(
+                        onClick = { container.retryStartup() },
+                        modifier = Modifier.weight(1f),
+                    ) { Text("Retry") }
+                }
+            }
+        }
+        return
+    }
 
     if (!isSeeded) {
         Box(modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background), contentAlignment = Alignment.Center) {

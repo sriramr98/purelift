@@ -255,6 +255,86 @@ fun SettingsScreen(container: AppContainer) {
                 ) { Text("Export Workouts (.csv)") }
             }
         }
+
+        // Crash Reporting & Diagnostics
+        item {
+            var dsnInput by remember { mutableStateOf(com.purelift.app.crash.CrashTracker.getConfiguredDsn(context)) }
+            var showCrashLog by remember { mutableStateOf(false) }
+            val sentryActive = com.purelift.app.crash.CrashTracker.isSentryActive()
+
+            SettingsCard("Crash Reporting & Diagnostics (Sentry)") {
+                Text(
+                    if (sentryActive) "Sentry active (DSN configured)" else "Local crash screen only — paste your Sentry DSN below to track crashes remotely",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = if (sentryActive) PureLiftColors.Emerald else PureLiftColors.Amber,
+                )
+                OutlinedTextField(
+                    value = dsnInput,
+                    onValueChange = { dsnInput = it },
+                    label = { Text("Sentry DSN") },
+                    placeholder = { Text("https://...@sentry.io/...") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Button(
+                    onClick = {
+                        val enabled = com.purelift.app.crash.CrashTracker.saveUserDsn(context, dsnInput)
+                        scope.launch { container.wearSync.pushAllNow() }
+                        statusMessage = if (enabled) {
+                            "Sentry DSN saved & synced to Watch Ultra"
+                        } else {
+                            "Sentry disabled (using local crash log only)"
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                ) { Text("Save DSN") }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                    OutlinedButton(
+                        onClick = {
+                            val ok = com.purelift.app.crash.CrashTracker.sendTestError()
+                            statusMessage = if (ok) "Sent test event to Sentry" else "Configure a valid Sentry DSN first"
+                        },
+                        modifier = Modifier.weight(1f),
+                    ) { Text("Send Test Error") }
+                    OutlinedButton(
+                        onClick = { showCrashLog = true },
+                        modifier = Modifier.weight(1f),
+                    ) { Text("Last Crash Log") }
+                }
+            }
+
+            if (showCrashLog) {
+                val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
+                val lastCrash = remember(showCrashLog) {
+                    com.purelift.app.crash.CrashTracker.readLastCrash(context) ?: "No crashes recorded locally."
+                }
+                AlertDialog(
+                    onDismissRequest = { showCrashLog = false },
+                    title = { Text("Last Crash Log") },
+                    text = {
+                        Text(
+                            lastCrash.take(3000),
+                            style = MaterialTheme.typography.bodySmall,
+                            modifier = Modifier.heightIn(max = 360.dp),
+                        )
+                    },
+                    confirmButton = {
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            TextButton(onClick = {
+                                clipboard.setText(androidx.compose.ui.text.AnnotatedString(lastCrash))
+                                statusMessage = "Crash log copied to clipboard"
+                            }) { Text("Copy") }
+                            TextButton(onClick = {
+                                com.purelift.app.crash.CrashTracker.clearCrashLogs(context)
+                                showCrashLog = false
+                                statusMessage = "Crash logs cleared"
+                            }) { Text("Clear") }
+                            Button(onClick = { showCrashLog = false }) { Text("Close") }
+                        }
+                    },
+                )
+            }
+        }
     }
 }
 

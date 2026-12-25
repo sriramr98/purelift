@@ -14,8 +14,10 @@ android {
         applicationId = "com.purelift"
         minSdk = 30
         targetSdk = 35
-        versionCode = 1
-        versionName = "1.0.0"
+        versionCode = 2
+        versionName = "1.0.1"
+        val sentryDsn = ((findProperty("SENTRY_DSN") as String?) ?: System.getenv("SENTRY_DSN") ?: "").replace("\"", "")
+        buildConfigField("String", "SENTRY_DSN", "\"$sentryDsn\"")
     }
 
     buildTypes {
@@ -26,6 +28,17 @@ android {
 
     buildFeatures {
         compose = true
+        buildConfig = true
+    }
+
+    testOptions {
+        unitTests.isIncludeAndroidResources = true
+        unitTests.all {
+            it.systemProperty(
+                "robolectric.dependency.repo.url",
+                "https://maven-central.storage-download.googleapis.com/maven2/",
+            )
+        }
     }
 
     compileOptions {
@@ -75,7 +88,14 @@ dependencies {
     implementation(libs.androidx.health.services)
     implementation(libs.androidx.concurrent.futures.ktx)
     implementation(libs.guava.android)
+    implementation(libs.sentry.android)
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.kotlinx.coroutines.play.services)
     implementation(libs.kotlinx.coroutines.guava)
+
+    testImplementation(libs.junit)
+    testImplementation(libs.robolectric)
+    testImplementation(libs.androidx.test.core)
+    testImplementation(libs.androidx.test.ext.junit)
+    testImplementation(libs.kotlinx.coroutines.test)
 }

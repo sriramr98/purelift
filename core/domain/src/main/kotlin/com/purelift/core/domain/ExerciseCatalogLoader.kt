@@ -7,10 +7,11 @@ object ExerciseCatalogLoader {
 
     private val json = Json { ignoreUnknownKeys = true }
 
-    fun loadDefaultCatalog(): List<Exercise> {
+    fun loadDefaultCatalog(fallbackStreamProvider: (() -> java.io.InputStream?)? = null): List<Exercise> {
         val stream = ExerciseCatalogLoader::class.java.classLoader
             ?.getResourceAsStream("exercises_catalog.json")
-            ?: error("Missing exercises_catalog.json resource in :core:domain")
+            ?: fallbackStreamProvider?.invoke()
+            ?: error("Missing exercises_catalog.json resource in :core:domain and assets fallback")
         val content = stream.bufferedReader(Charsets.UTF_8).use { it.readText() }
         return json.decodeFromString(content)
     }

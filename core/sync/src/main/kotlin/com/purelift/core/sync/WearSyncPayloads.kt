@@ -128,5 +128,6 @@ data class ComplicationSummaryPayload(
     val watchWeightStepKg: Double = 2.5,
     val watchWeightStepLb: Double = 5.0,
     val defaultWeightUnit: WeightUnit = WeightUnit.KG,
+    val sentryDsn: String = "",
     val updatedAtEpochMs: Long = 0L,
 )

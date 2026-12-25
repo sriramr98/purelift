@@ -204,6 +204,7 @@ class PhoneWearSyncCoordinator(private val container: AppContainer) {
                 watchWeightStepKg = prefs.watchWeightStepKg,
                 watchWeightStepLb = prefs.watchWeightStepLb,
                 defaultWeightUnit = prefs.defaultWeightUnit,
+                sentryDsn = com.purelift.app.crash.CrashTracker.getConfiguredDsn(container.appContext),
                 updatedAtEpochMs = System.currentTimeMillis(),
             ),
         )
