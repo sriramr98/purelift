@@ -42,14 +42,14 @@ class PureLiftTileService : TileService() {
                     Chip.Builder(this@PureLiftTileService, launchAction(null), deviceParams)
                         .setPrimaryLabelContent("Resume Workout")
                         .setSecondaryLabelContent(active.title)
-                        .setChipColors(ChipColors(argb(0xFF2F81F7.toInt()), argb(0xFFFFFFFF.toInt())))
+                        .setChipColors(ChipColors(argb(0xFF3B82F6.toInt()), argb(0xFFFFFFFF.toInt())))
                         .build(),
                 )
             } else if (routines.isEmpty()) {
                 column.addContent(
-                    Text.Builder(this@PureLiftTileService, "Sync routines from S25 Ultra")
+                    Text.Builder(this@PureLiftTileService, "Sync routines from phone")
                         .setTypography(Typography.TYPOGRAPHY_BODY2)
-                        .setColor(argb(0xFF8B949E.toInt()))
+                        .setColor(argb(0xFF8C98AB.toInt()))
                         .build(),
                 )
             } else {
@@ -57,7 +57,7 @@ class PureLiftTileService : TileService() {
                     column.addContent(
                         Chip.Builder(this@PureLiftTileService, launchAction(r.id), deviceParams)
                             .setPrimaryLabelContent(r.name)
-                            .setChipColors(ChipColors(argb(0xFF151B24.toInt()), argb(0xFFFFFFFF.toInt())))
+                            .setChipColors(ChipColors(argb(0xFF111722.toInt()), argb(0xFFFFFFFF.toInt())))
                             .build(),
                     )
                     column.addContent(
@@ -72,7 +72,7 @@ class PureLiftTileService : TileService() {
                 .setPrimaryLabelTextContent(
                     Text.Builder(this@PureLiftTileService, "PureLift")
                         .setTypography(Typography.TYPOGRAPHY_CAPTION1)
-                        .setColor(argb(0xFF2F81F7.toInt()))
+                        .setColor(argb(0xFF3B82F6.toInt()))
                         .build(),
                 )
                 .setContent(column.build())

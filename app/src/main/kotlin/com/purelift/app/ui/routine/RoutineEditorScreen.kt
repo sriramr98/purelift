@@ -1,12 +1,15 @@
 package com.purelift.app.ui.routine
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -14,12 +17,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.purelift.app.AppContainer
-import com.purelift.app.ui.components.ExercisePickerSheet
-import com.purelift.app.ui.components.MobilityPresetPickerDialog
-import com.purelift.app.ui.components.PhaseBadge
-import com.purelift.app.ui.components.phaseAccent
+import com.purelift.app.ui.components.*
 import com.purelift.app.ui.theme.PureLiftColors
 import com.purelift.core.domain.SmartMobilityRecommender
 import com.purelift.core.model.*
@@ -46,6 +47,7 @@ fun RoutineEditorScreen(
     val draftExercises = remember { mutableStateListOf<RoutineExerciseWithSets>() }
     var pickerPhase by remember { mutableStateOf<WorkoutPhase?>(null) }
     var presetPhase by remember { mutableStateOf<WorkoutPhase?>(null) }
+    var editingTargetItem by remember { mutableStateOf<RoutineExerciseWithSets?>(null) }
     var loaded by remember { mutableStateOf(false) }
 
     LaunchedEffect(routineId) {
@@ -62,119 +64,172 @@ fun RoutineEditorScreen(
         }
     }
 
+    fun moveWithinPhase(phase: WorkoutPhase, item: RoutineExerciseWithSets, delta: Int) {
+        val phaseItems = draftExercises.filter { it.routineExercise.phase == phase }.toMutableList()
+        val idx = phaseItems.indexOfFirst { it.routineExercise.id == item.routineExercise.id }
+        val newIdx = idx + delta
+        if (idx < 0 || newIdx !in phaseItems.indices) return
+        phaseItems.removeAt(idx)
+        phaseItems.add(newIdx, item)
+        val others = draftExercises.filter { it.routineExercise.phase != phase }
+        draftExercises.clear()
+        draftExercises.addAll(others + phaseItems)
+    }
+
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
         topBar = {
-            TopAppBar(
-                title = { Text(if (routineId == null) "New Routine" else "Edit Routine") },
-                navigationIcon = {
-                    IconButton(onClick = onDone) { Icon(Icons.Default.ArrowBack, contentDescription = "Back") }
-                },
-                actions = {
-                    if (routineId != null) {
-                        IconButton(onClick = {
-                            scope.launch {
-                                container.routineRepo.deleteRoutine(routineId)
-                                onDone()
-                            }
-                        }) {
-                            Icon(Icons.Default.DeleteOutline, contentDescription = "Delete", tint = PureLiftColors.DangerRed)
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(MaterialTheme.colorScheme.background)
+                    .statusBarsPadding(),
+            ) {
+                TopAppBar(
+                    title = { Text(if (routineId == null) "New Routine" else "Edit Routine") },
+                    colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background),
+                    windowInsets = WindowInsets(0, 0, 0, 0),
+                    navigationIcon = {
+                        IconButton(onClick = onDone) {
+                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
                         }
-                    }
-                    Button(
-                        onClick = {
-                            scope.launch {
-                                val normalized = WorkoutPhase.entries.flatMap { phase ->
-                                    draftExercises.filter { it.routineExercise.phase == phase }.mapIndexed { idx, re ->
-                                        re.copy(routineExercise = re.routineExercise.copy(routineId = id, sortOrder = idx))
-                                    }
+                    },
+                    actions = {
+                        if (routineId != null) {
+                            IconButton(onClick = {
+                                scope.launch {
+                                    container.routineRepo.deleteRoutine(routineId)
+                                    onDone()
                                 }
-                                container.routineRepo.saveRoutine(
-                                    RoutineWithDetails(
-                                        routine = Routine(
-                                            id = id,
-                                            folderId = folderId,
-                                            name = name.trim().ifBlank { "Untitled Routine" },
-                                            notes = notes.trim(),
-                                            isFavorite = isFavorite,
-                                            updatedAtEpochMs = System.currentTimeMillis(),
-                                        ),
-                                        exercises = normalized,
-                                    ),
-                                )
-                                onDone()
+                            }) {
+                                Icon(Icons.Default.DeleteOutline, contentDescription = "Delete", tint = PureLiftColors.DangerRed)
                             }
-                        },
-                        modifier = Modifier.padding(end = 8.dp),
-                    ) { Text("Save") }
-                },
-            )
+                        }
+                        Button(
+                            onClick = {
+                                scope.launch {
+                                    val normalized = WorkoutPhase.entries.flatMap { phase ->
+                                        draftExercises.filter { it.routineExercise.phase == phase }.mapIndexed { idx, re ->
+                                            re.copy(routineExercise = re.routineExercise.copy(routineId = id, sortOrder = idx))
+                                        }
+                                    }
+                                    container.routineRepo.saveRoutine(
+                                        RoutineWithDetails(
+                                            routine = Routine(
+                                                id = id,
+                                                folderId = folderId,
+                                                name = name.trim().ifBlank { "Untitled Routine" },
+                                                notes = notes.trim(),
+                                                isFavorite = isFavorite,
+                                                updatedAtEpochMs = System.currentTimeMillis(),
+                                            ),
+                                            exercises = normalized,
+                                        ),
+                                    )
+                                    onDone()
+                                }
+                            },
+                            shape = RoundedCornerShape(10.dp),
+                            modifier = Modifier.padding(end = 10.dp).height(36.dp),
+                            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 0.dp),
+                        ) { Text("Save", fontWeight = FontWeight.Bold) }
+                    },
+                )
+                HorizontalDivider(thickness = 1.dp, color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
+            }
         },
     ) { innerPadding ->
         LazyColumn(
-            modifier = Modifier.fillMaxSize().padding(innerPadding).padding(horizontal = 16.dp),
+            modifier = Modifier.fillMaxSize().padding(innerPadding),
             verticalArrangement = Arrangement.spacedBy(12.dp),
-            contentPadding = PaddingValues(bottom = 80.dp),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 80.dp),
         ) {
             item {
-                OutlinedTextField(
-                    value = name,
-                    onValueChange = { name = it },
-                    label = { Text("Routine Name (e.g. Push A)") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
-                )
+                PureLiftCard(contentPadding = PaddingValues(14.dp)) {
+                    OutlinedTextField(
+                        value = name,
+                        onValueChange = { name = it },
+                        label = { Text("Routine Name (e.g. Push A)") },
+                        singleLine = true,
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    Spacer(Modifier.height(10.dp))
+                    OutlinedTextField(
+                        value = notes,
+                        onValueChange = { notes = it },
+                        label = { Text("Optional notes") },
+                        singleLine = true,
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
             }
+
             if (folders.isNotEmpty()) {
                 item {
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         item {
-                            FilterChip(selected = folderId == null, onClick = { folderId = null }, label = { Text("No Folder") })
+                            SelectableChipPill("No Folder", folderId == null, { folderId = null })
                         }
                         items(folders) { f ->
-                            FilterChip(selected = folderId == f.id, onClick = { folderId = f.id }, label = { Text(f.name) })
+                            SelectableChipPill(f.name, folderId == f.id, { folderId = f.id })
                         }
                     }
                 }
             }
+
             item {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Button(
-                        onClick = {
-                            val mains = draftExercises.filter { it.routineExercise.phase == WorkoutPhase.MAIN }.map { it.exercise }
-                            val rec = SmartMobilityRecommender.recommend(mains, allExercises, seed = (System.currentTimeMillis() % 9999).toInt())
-                            draftExercises.removeAll { it.routineExercise.phase != WorkoutPhase.MAIN }
-                            rec.warmups.forEachIndexed { idx, d ->
-                                val reId = UUID.randomUUID().toString()
-                                draftExercises.add(
-                                    RoutineExerciseWithSets(
-                                        RoutineExercise(reId, id, d.exercise.id, WorkoutPhase.WARMUP, idx, restSeconds = 20),
-                                        d.exercise,
-                                        List(d.sets) { sIdx ->
-                                            RoutineSet(UUID.randomUUID().toString(), reId, sIdx, SetType.NORMAL, targetRepsMin = d.reps, targetRepsMax = d.reps, targetDurationSeconds = d.durationSeconds, perSide = d.perSide)
-                                        },
-                                    ),
-                                )
-                            }
-                            rec.cooldowns.forEachIndexed { idx, d ->
-                                val reId = UUID.randomUUID().toString()
-                                draftExercises.add(
-                                    RoutineExerciseWithSets(
-                                        RoutineExercise(reId, id, d.exercise.id, WorkoutPhase.COOLDOWN, idx, restSeconds = 15),
-                                        d.exercise,
-                                        List(d.sets) { sIdx ->
-                                            RoutineSet(UUID.randomUUID().toString(), reId, sIdx, SetType.NORMAL, targetRepsMin = d.reps, targetRepsMax = d.reps, targetDurationSeconds = d.durationSeconds, perSide = d.perSide)
-                                        },
-                                    ),
-                                )
-                            }
-                        },
-                        colors = ButtonDefaults.buttonColors(containerColor = PureLiftColors.WarmupOrangeDim, contentColor = PureLiftColors.WarmupOrange),
-                        modifier = Modifier.weight(1f),
+                PureLiftCard(
+                    onClick = {
+                        val mains = draftExercises.filter { it.routineExercise.phase == WorkoutPhase.MAIN }.map { it.exercise }
+                        val rec = SmartMobilityRecommender.recommend(mains, allExercises, seed = (System.currentTimeMillis() % 9999).toInt())
+                        draftExercises.removeAll { it.routineExercise.phase != WorkoutPhase.MAIN }
+                        rec.warmups.forEachIndexed { idx, d ->
+                            val reId = UUID.randomUUID().toString()
+                            draftExercises.add(
+                                RoutineExerciseWithSets(
+                                    RoutineExercise(reId, id, d.exercise.id, WorkoutPhase.WARMUP, idx, restSeconds = 20),
+                                    d.exercise,
+                                    List(d.sets) { sIdx ->
+                                        RoutineSet(UUID.randomUUID().toString(), reId, sIdx, SetType.NORMAL, targetRepsMin = d.reps, targetRepsMax = d.reps, targetDurationSeconds = d.durationSeconds, perSide = d.perSide)
+                                    },
+                                ),
+                            )
+                        }
+                        rec.cooldowns.forEachIndexed { idx, d ->
+                            val reId = UUID.randomUUID().toString()
+                            draftExercises.add(
+                                RoutineExerciseWithSets(
+                                    RoutineExercise(reId, id, d.exercise.id, WorkoutPhase.COOLDOWN, idx, restSeconds = 15),
+                                    d.exercise,
+                                    List(d.sets) { sIdx ->
+                                        RoutineSet(UUID.randomUUID().toString(), reId, sIdx, SetType.NORMAL, targetRepsMin = d.reps, targetRepsMax = d.reps, targetDurationSeconds = d.durationSeconds, perSide = d.perSide)
+                                    },
+                                ),
+                            )
+                        }
+                    },
+                    containerColor = PureLiftColors.WarmupOrangeDim.copy(alpha = 0.55f),
+                    borderColor = PureLiftColors.WarmupOrange.copy(alpha = 0.4f),
+                    cornerRadius = 14.dp,
+                    contentPadding = PaddingValues(14.dp),
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
-                        Icon(Icons.Default.AutoAwesome, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text("Auto-Suggest WU/CD", style = MaterialTheme.typography.labelMedium)
+                        Icon(Icons.Default.AutoAwesome, contentDescription = null, tint = PureLiftColors.WarmupOrange)
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("Auto-Suggest Warm-up & Cool-down", style = MaterialTheme.typography.titleSmall, color = PureLiftColors.WarmupOrange)
+                            Text(
+                                "Generates drills matched to the muscles in your Main phase.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
                     }
                 }
             }
@@ -190,49 +245,178 @@ fun RoutineEditorScreen(
                         PhaseBadge(phase)
                         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             if (phase != WorkoutPhase.MAIN) {
-                                TextButton(onClick = { presetPhase = phase }) { Text("Preset") }
+                                TextButton(onClick = { presetPhase = phase }) { Text("Presets") }
                             }
-                            TextButton(onClick = { pickerPhase = phase }) { Text("+ Add") }
+                            TextButton(onClick = { pickerPhase = phase }) {
+                                Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(16.dp), tint = phaseAccent(phase))
+                                Spacer(Modifier.width(2.dp))
+                                Text("Add", color = phaseAccent(phase))
+                            }
                         }
                     }
                 }
+
+                if (list.isEmpty()) {
+                    item(key = "empty_${phase.name}") {
+                        Text(
+                            "No ${phase.label.lowercase()} exercises added yet.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(horizontal = 4.dp),
+                        )
+                    }
+                }
+
                 items(list, key = { it.routineExercise.id }) { item ->
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(MaterialTheme.colorScheme.surfaceContainer)
-                            .padding(12.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(item.exercise.name, color = phaseAccent(phase), fontWeight = FontWeight.SemiBold)
-                            val targetDesc = if (item.exercise.category == ExerciseCategory.DURATION) {
-                                "${item.sets.size} × ${item.sets.firstOrNull()?.targetDurationSeconds ?: 30}s"
-                            } else {
-                                "${item.sets.size} × ${item.sets.firstOrNull()?.targetRepsMin ?: 10} reps"
-                            }
-                            Text(targetDesc, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
-                        IconButton(onClick = {
-                            val idx = draftExercises.indexOfFirst { it.routineExercise.id == item.routineExercise.id }
-                            if (idx >= 0) {
-                                val nextSets = item.sets + RoutineSet(
-                                    UUID.randomUUID().toString(), item.routineExercise.id, item.sets.size,
-                                    SetType.NORMAL,
-                                    targetRepsMin = item.sets.lastOrNull()?.targetRepsMin,
-                                    targetRepsMax = item.sets.lastOrNull()?.targetRepsMax,
-                                    targetDurationSeconds = item.sets.lastOrNull()?.targetDurationSeconds,
-                                    perSide = item.sets.lastOrNull()?.perSide ?: false,
+                    val phaseIdx = list.indexOf(item)
+                    val isDur = item.exercise.category == ExerciseCategory.DURATION
+                    val targetDesc = if (isDur) {
+                        "${item.sets.firstOrNull()?.targetDurationSeconds ?: 30}s hold"
+                    } else {
+                        val minR = item.sets.firstOrNull()?.targetRepsMin ?: 10
+                        val maxR = item.sets.firstOrNull()?.targetRepsMax ?: minR
+                        if (minR == maxR) "$minR reps" else "$minR–$maxR reps"
+                    }
+
+                    PureLiftCard(cornerRadius = 14.dp, contentPadding = PaddingValues(12.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    item.exercise.name,
+                                    color = phaseAccent(phase),
+                                    style = MaterialTheme.typography.titleSmall,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
                                 )
-                                draftExercises[idx] = item.copy(sets = nextSets)
+                                Text(
+                                    "${item.exercise.primaryMuscle.label} · ${item.exercise.equipment.label}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
                             }
-                        }) { Icon(Icons.Default.AddCircleOutline, contentDescription = "Add set") }
-                        IconButton(onClick = { draftExercises.remove(item) }) {
-                            Icon(Icons.Default.Close, contentDescription = "Remove")
+                            if (phaseIdx > 0) {
+                                IconButton(onClick = { moveWithinPhase(phase, item, -1) }, modifier = Modifier.size(30.dp)) {
+                                    Icon(Icons.Default.ArrowUpward, contentDescription = "Move up", modifier = Modifier.size(16.dp))
+                                }
+                            }
+                            if (phaseIdx < list.lastIndex) {
+                                IconButton(onClick = { moveWithinPhase(phase, item, 1) }, modifier = Modifier.size(30.dp)) {
+                                    Icon(Icons.Default.ArrowDownward, contentDescription = "Move down", modifier = Modifier.size(16.dp))
+                                }
+                            }
+                            IconButton(onClick = { draftExercises.remove(item) }, modifier = Modifier.size(30.dp)) {
+                                Icon(Icons.Default.Close, contentDescription = "Remove", modifier = Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                        }
+
+                        Spacer(Modifier.height(10.dp))
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            // Inline sets count stepper
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                Text("Sets", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                SmallStepButton("−") {
+                                    if (item.sets.size > 1) {
+                                        val idx = draftExercises.indexOfFirst { it.routineExercise.id == item.routineExercise.id }
+                                        if (idx >= 0) {
+                                            draftExercises[idx] = item.copy(sets = item.sets.dropLast(1))
+                                        }
+                                    }
+                                }
+                                Text("${item.sets.size}", style = MaterialTheme.typography.labelLarge, modifier = Modifier.widthIn(min = 20.dp))
+                                SmallStepButton("+") {
+                                    val idx = draftExercises.indexOfFirst { it.routineExercise.id == item.routineExercise.id }
+                                    if (idx >= 0) {
+                                        val last = item.sets.lastOrNull()
+                                        val nextSets = item.sets + RoutineSet(
+                                            UUID.randomUUID().toString(),
+                                            item.routineExercise.id,
+                                            item.sets.size,
+                                            SetType.NORMAL,
+                                            targetRepsMin = last?.targetRepsMin,
+                                            targetRepsMax = last?.targetRepsMax,
+                                            targetDurationSeconds = last?.targetDurationSeconds,
+                                            perSide = last?.perSide ?: false,
+                                        )
+                                        draftExercises[idx] = item.copy(sets = nextSets)
+                                    }
+                                }
+                            }
+
+                            // Tappable target reps/hold pill
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(9.dp))
+                                    .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                                    .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(9.dp))
+                                    .clickable { editingTargetItem = item }
+                                    .padding(horizontal = 10.dp, vertical = 6.dp),
+                            ) {
+                                Text(targetDesc, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurface)
+                            }
                         }
                     }
                 }
+            }
+        }
+    }
+
+    editingTargetItem?.let { target ->
+        val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        val isDur = target.exercise.category == ExerciseCategory.DURATION
+        var repsMin by remember(target.routineExercise.id) { mutableIntStateOf(target.sets.firstOrNull()?.targetRepsMin ?: 8) }
+        var repsMax by remember(target.routineExercise.id) { mutableIntStateOf(target.sets.firstOrNull()?.targetRepsMax ?: 12) }
+        var duration by remember(target.routineExercise.id) { mutableIntStateOf(target.sets.firstOrNull()?.targetDurationSeconds ?: 30) }
+
+        ModalBottomSheet(
+            onDismissRequest = { editingTargetItem = null },
+            sheetState = sheetState,
+            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .navigationBarsPadding()
+                    .padding(horizontal = 20.dp)
+                    .padding(bottom = 24.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp),
+            ) {
+                Text("Target — ${target.exercise.name}", style = MaterialTheme.typography.titleMedium)
+                if (isDur) {
+                    InlineTargetStepper("Hold Seconds", duration, step = 5, min = 10, max = 300) { duration = it }
+                } else {
+                    InlineTargetStepper("Min Reps", repsMin, step = 1, min = 1, max = 50) {
+                        repsMin = it
+                        if (repsMax < it) repsMax = it
+                    }
+                    InlineTargetStepper("Max Reps", repsMax, step = 1, min = repsMin, max = 60) { repsMax = it }
+                }
+                Button(
+                    onClick = {
+                        val idx = draftExercises.indexOfFirst { it.routineExercise.id == target.routineExercise.id }
+                        if (idx >= 0) {
+                            val updatedSets = target.sets.map { s ->
+                                if (isDur) s.copy(targetDurationSeconds = duration)
+                                else s.copy(targetRepsMin = repsMin, targetRepsMax = repsMax)
+                            }
+                            draftExercises[idx] = target.copy(sets = updatedSets)
+                        }
+                        editingTargetItem = null
+                    },
+                    modifier = Modifier.fillMaxWidth().height(48.dp),
+                    shape = RoundedCornerShape(12.dp),
+                ) { Text("Apply Target", fontWeight = FontWeight.SemiBold) }
             }
         }
     }
@@ -297,5 +481,43 @@ fun RoutineEditorScreen(
             },
             onDismiss = { presetPhase = null },
         )
+    }
+}
+
+@Composable
+private fun SmallStepButton(label: String, onClick: () -> Unit) {
+    Box(
+        modifier = Modifier
+            .size(30.dp)
+            .clip(RoundedCornerShape(8.dp))
+            .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(8.dp))
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(label, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
+    }
+}
+
+@Composable
+private fun InlineTargetStepper(
+    label: String,
+    value: Int,
+    step: Int,
+    min: Int,
+    max: Int,
+    onChange: (Int) -> Unit,
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
+    ) {
+        Text(label, style = MaterialTheme.typography.bodyMedium)
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            PureLiftIconCircleButton(Icons.Default.Remove, "Decrease", size = 38.dp, onClick = { onChange((value - step).coerceAtLeast(min)) })
+            Text("$value", style = MaterialTheme.typography.titleMedium, modifier = Modifier.widthIn(min = 36.dp))
+            PureLiftIconCircleButton(Icons.Default.Add, "Increase", size = 38.dp, onClick = { onChange((value + step).coerceAtMost(max)) })
+        }
     }
 }

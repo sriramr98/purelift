@@ -22,4 +22,5 @@ data class UserPreferences(
     val biometricLockPhotos: Boolean = false,
     val healthConnectAutoSync: Boolean = true,
     val autoSuggestMobility: Boolean = true,
+    val hasCompletedOnboarding: Boolean = false,
 )

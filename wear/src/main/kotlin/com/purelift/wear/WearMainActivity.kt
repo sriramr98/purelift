@@ -11,13 +11,13 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
@@ -41,6 +41,20 @@ import com.purelift.core.sync.*
 import com.purelift.wear.service.WatchWorkoutService
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+
+private object WearColors {
+    val Bg = Color.Black
+    val Surface = Color(0xFF0F141D)
+    val SurfaceElevated = Color(0xFF1A2232)
+    val Primary = Color(0xFF3B82F6)
+    val Emerald = Color(0xFF22C55E)
+    val Amber = Color(0xFFF59E0B)
+    val Warmup = Color(0xFFFB923C)
+    val Cooldown = Color(0xFFA78BFA)
+    val Danger = Color(0xFFF43F5E)
+    val Muted = Color(0xFF8C98AB)
+    val Track = Color(0xFF1E293B)
+}
 
 class WearMainActivity : ComponentActivity() {
 
@@ -81,11 +95,11 @@ class WearMainActivity : ComponentActivity() {
             }
             MaterialTheme(
                 colors = Colors(
-                    primary = Color(0xFF2F81F7),
-                    primaryVariant = Color(0xFF1D6CE0),
-                    secondary = Color(0xFFF59E0B),
-                    background = Color.Black,
-                    surface = Color(0xFF151B24),
+                    primary = WearColors.Primary,
+                    primaryVariant = Color(0xFF2563EB),
+                    secondary = WearColors.Amber,
+                    background = WearColors.Bg,
+                    surface = WearColors.Surface,
                     onPrimary = Color.White,
                     onSecondary = Color.Black,
                     onBackground = Color.White,
@@ -202,24 +216,36 @@ private fun WearHomeScreen(
         vignette = { Vignette(vignettePosition = VignettePosition.TopAndBottom) },
     ) {
         ScalingLazyColumn(
-            modifier = Modifier.fillMaxSize().background(Color.Black),
+            modifier = Modifier.fillMaxSize().background(WearColors.Bg),
             horizontalAlignment = Alignment.CenterHorizontally,
-            contentPadding = PaddingValues(top = 24.dp, bottom = 28.dp, start = 10.dp, end = 10.dp),
+            contentPadding = PaddingValues(top = 26.dp, bottom = 30.dp, start = 12.dp, end = 12.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             item {
-                Text("PureLift", fontWeight = FontWeight.Bold, color = Color(0xFF2F81F7), fontSize = 15.sp)
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                ) {
+                    Icon(
+                        Icons.Default.FitnessCenter,
+                        contentDescription = null,
+                        tint = WearColors.Primary,
+                        modifier = Modifier.size(15.dp),
+                    )
+                    Text("PureLift", fontWeight = FontWeight.Bold, color = Color.White, fontSize = 15.sp)
+                }
             }
             if (pendingCount > 0) {
                 item {
-                    Text("$pendingCount queued sync", color = Color(0xFFF59E0B), fontSize = 11.sp)
+                    Text("$pendingCount queued to sync", color = WearColors.Amber, fontSize = 10.sp)
                 }
             }
             item {
                 Chip(
                     onClick = { onStartRoutine(null) },
-                    label = { Text("Quick Start", maxLines = 1) },
-                    colors = ChipDefaults.primaryChipColors(backgroundColor = Color(0xFF2F81F7)),
+                    label = { Text("Quick Start", maxLines = 1, fontWeight = FontWeight.SemiBold) },
+                    icon = { Icon(Icons.Default.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp)) },
+                    colors = ChipDefaults.primaryChipColors(backgroundColor = WearColors.Primary),
                     modifier = Modifier.fillMaxWidth(),
                 )
             }
@@ -227,16 +253,18 @@ private fun WearHomeScreen(
                 Chip(
                     onClick = { onStartRoutine(r) },
                     label = { Text(r.name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                    secondaryLabel = { Text("${r.exercises.size} items") },
-                    colors = ChipDefaults.secondaryChipColors(backgroundColor = Color(0xFF151B24)),
+                    secondaryLabel = { Text("${r.exercises.size} items", color = WearColors.Muted) },
+                    colors = ChipDefaults.secondaryChipColors(backgroundColor = WearColors.Surface),
                     modifier = Modifier.fillMaxWidth(),
                 )
             }
             item {
+                Spacer(Modifier.height(2.dp))
                 CompactChip(
                     onClick = onSyncRequest,
-                    label = { Text("Sync S25", fontSize = 11.sp) },
-                    colors = ChipDefaults.secondaryChipColors(backgroundColor = Color(0xFF1E2633)),
+                    label = { Text("Sync Phone", fontSize = 11.sp) },
+                    icon = { Icon(Icons.Default.Sync, contentDescription = null, modifier = Modifier.size(14.dp)) },
+                    colors = ChipDefaults.secondaryChipColors(backgroundColor = WearColors.SurfaceElevated),
                 )
             }
         }
@@ -259,7 +287,6 @@ private fun WearActiveWorkoutScreen(
     var restRemaining by remember { mutableIntStateOf(0) }
     var elapsedSec by remember { mutableIntStateOf(0) }
 
-    // Find next incomplete exercise/set across Warm-up -> Main -> Cool-down
     val orderedExercises = remember(session.exercises) {
         session.exercises.sortedWith(compareBy({ it.phase.ordinal }, { it.sortOrder }))
     }
@@ -268,6 +295,13 @@ private fun WearActiveWorkoutScreen(
     val currentSetIdx = currentEx?.sets?.indexOfFirst { !it.isCompleted }?.takeIf { it >= 0 }
         ?: (currentEx?.sets?.lastIndex ?: -1)
     val currentSet = currentEx?.sets?.getOrNull(currentSetIdx)
+
+    val completedTotalSets = remember(session.exercises) {
+        session.exercises.sumOf { ex -> ex.sets.count { it.isCompleted } }
+    }
+    val totalSets = remember(session.exercises) {
+        session.exercises.sumOf { it.sets.size }
+    }
 
     LaunchedEffect(session.startedAtEpochMs) {
         while (true) {
@@ -303,7 +337,7 @@ private fun WearActiveWorkoutScreen(
     // Burn-in-safe Always-On Display (Ambient Mode)
     if (isAmbient) {
         Column(
-            modifier = Modifier.fillMaxSize().background(Color.Black).padding(16.dp),
+            modifier = Modifier.fillMaxSize().background(WearColors.Bg).padding(20.dp),
             verticalArrangement = Arrangement.Center,
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
@@ -318,7 +352,7 @@ private fun WearActiveWorkoutScreen(
             Text(
                 if (restRemaining > 0) UnitConverter.formatDuration(restRemaining) else UnitConverter.formatDuration(elapsedSec),
                 color = Color.White,
-                fontSize = 30.sp,
+                fontSize = 32.sp,
                 fontWeight = FontWeight.Light,
             )
             Spacer(Modifier.height(6.dp))
@@ -327,7 +361,7 @@ private fun WearActiveWorkoutScreen(
                     if (currentSet != null) append("Set ${currentSetIdx + 1}/${currentEx.sets.size}  ")
                     liveHr?.let { append("♥ $it") }
                 },
-                color = Color(0xFF8B949E),
+                color = WearColors.Muted,
                 fontSize = 12.sp,
             )
         }
@@ -337,23 +371,31 @@ private fun WearActiveWorkoutScreen(
     when (overlay) {
         WatchOverlay.FINISH_CONFIRM -> {
             Column(
-                modifier = Modifier.fillMaxSize().background(Color.Black).padding(16.dp),
+                modifier = Modifier.fillMaxSize().background(WearColors.Bg).padding(20.dp),
                 verticalArrangement = Arrangement.Center,
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 Text("Finish Workout?", fontWeight = FontWeight.Bold, fontSize = 15.sp)
-                Spacer(Modifier.height(10.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    "$completedTotalSets/$totalSets sets done",
+                    fontSize = 11.sp,
+                    color = WearColors.Muted,
+                )
+                Spacer(Modifier.height(14.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                     Button(
                         onClick = { overlay = WatchOverlay.NONE },
-                        colors = ButtonDefaults.secondaryButtonColors(backgroundColor = Color(0xFF1E2633)),
+                        modifier = Modifier.size(48.dp),
+                        colors = ButtonDefaults.secondaryButtonColors(backgroundColor = WearColors.SurfaceElevated),
                     ) { Icon(Icons.Default.Close, contentDescription = "Cancel") }
                     Button(
                         onClick = {
                             overlay = WatchOverlay.NONE
                             onFinishWorkout()
                         },
-                        colors = ButtonDefaults.primaryButtonColors(backgroundColor = Color(0xFF22C55E)),
+                        modifier = Modifier.size(48.dp),
+                        colors = ButtonDefaults.primaryButtonColors(backgroundColor = WearColors.Emerald),
                     ) { Icon(Icons.Default.Check, contentDescription = "Finish", tint = Color.Black) }
                 }
             }
@@ -362,8 +404,8 @@ private fun WearActiveWorkoutScreen(
 
         WatchOverlay.QUICK_ADD -> {
             ScalingLazyColumn(
-                modifier = Modifier.fillMaxSize().background(Color.Black),
-                contentPadding = PaddingValues(top = 24.dp, bottom = 24.dp, start = 10.dp, end = 10.dp),
+                modifier = Modifier.fillMaxSize().background(WearColors.Bg),
+                contentPadding = PaddingValues(top = 26.dp, bottom = 26.dp, start = 12.dp, end = 12.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 item { Text("Quick Add", fontWeight = FontWeight.Bold, fontSize = 14.sp) }
@@ -377,7 +419,7 @@ private fun WearActiveWorkoutScreen(
                             }
                         },
                         label = { Text(q.name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                        colors = ChipDefaults.secondaryChipColors(backgroundColor = Color(0xFF151B24)),
+                        colors = ChipDefaults.secondaryChipColors(backgroundColor = WearColors.Surface),
                         modifier = Modifier.fillMaxWidth(),
                     )
                 }
@@ -404,7 +446,7 @@ private fun WearActiveWorkoutScreen(
                 Column(
                     modifier = Modifier
                         .fillMaxSize()
-                        .background(Color.Black)
+                        .background(WearColors.Bg)
                         .onRotaryScrollEvent { event ->
                             val delta = if (event.verticalScrollPixels > 0) 1 else -1
                             if (editingWeight) {
@@ -417,7 +459,7 @@ private fun WearActiveWorkoutScreen(
                         }
                         .focusRequester(focusRequester)
                         .focusable()
-                        .padding(12.dp),
+                        .padding(14.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.Center,
                 ) {
@@ -426,41 +468,41 @@ private fun WearActiveWorkoutScreen(
                             onClick = { editingWeight = true },
                             label = { Text(unit.symbol.uppercase(), fontSize = 10.sp) },
                             colors = ChipDefaults.chipColors(
-                                backgroundColor = if (editingWeight) Color(0xFF2F81F7) else Color(0xFF1E2633),
+                                backgroundColor = if (editingWeight) WearColors.Primary else WearColors.SurfaceElevated,
                             ),
                         )
                         CompactChip(
                             onClick = { editingWeight = false },
                             label = { Text("REPS", fontSize = 10.sp) },
                             colors = ChipDefaults.chipColors(
-                                backgroundColor = if (!editingWeight) Color(0xFF2F81F7) else Color(0xFF1E2633),
+                                backgroundColor = if (!editingWeight) WearColors.Primary else WearColors.SurfaceElevated,
                             ),
                         )
                     }
                     Spacer(Modifier.height(6.dp))
                     Text(
                         if (editingWeight) String.format("%.2g %s", editWeight, unit.symbol) else "$editReps reps",
-                        fontSize = 24.sp,
+                        fontSize = 25.sp,
                         fontWeight = FontWeight.Bold,
                     )
-                    Text("Twist bezel or tap ±", fontSize = 10.sp, color = Color(0xFF8B949E))
-                    Spacer(Modifier.height(6.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text("Twist bezel or tap ±", fontSize = 10.sp, color = WearColors.Muted)
+                    Spacer(Modifier.height(8.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         Button(
                             onClick = {
                                 if (editingWeight) editWeight = (editWeight - step).coerceAtLeast(0.0)
                                 else editReps = (editReps - 1).coerceAtLeast(0)
                             },
-                            modifier = Modifier.size(38.dp),
-                            colors = ButtonDefaults.secondaryButtonColors(backgroundColor = Color(0xFF1E2633)),
-                        ) { Text("-") }
+                            modifier = Modifier.size(40.dp),
+                            colors = ButtonDefaults.secondaryButtonColors(backgroundColor = WearColors.SurfaceElevated),
+                        ) { Text("−", fontSize = 18.sp) }
                         Button(
                             onClick = {
                                 if (editingWeight) editWeight += step else editReps += 1
                             },
-                            modifier = Modifier.size(38.dp),
-                            colors = ButtonDefaults.secondaryButtonColors(backgroundColor = Color(0xFF1E2633)),
-                        ) { Text("+") }
+                            modifier = Modifier.size(40.dp),
+                            colors = ButtonDefaults.secondaryButtonColors(backgroundColor = WearColors.SurfaceElevated),
+                        ) { Text("+", fontSize = 18.sp) }
                     }
                     Spacer(Modifier.height(8.dp))
                     CompactChip(
@@ -491,8 +533,8 @@ private fun WearActiveWorkoutScreen(
                                 overlay = WatchOverlay.NONE
                             }
                         },
-                        label = { Text("Save") },
-                        colors = ChipDefaults.primaryChipColors(backgroundColor = Color(0xFF22C55E), contentColor = Color.Black),
+                        label = { Text("Save", fontWeight = FontWeight.Bold) },
+                        colors = ChipDefaults.primaryChipColors(backgroundColor = WearColors.Emerald, contentColor = Color.Black),
                     )
                 }
                 return
@@ -501,9 +543,16 @@ private fun WearActiveWorkoutScreen(
 
         WatchOverlay.HOLD_TIMER -> {
             if (currentEx != null && currentSet != null) {
-                val targetSec = currentSet.durationSeconds ?: 30
+                val targetSec = (currentSet.durationSeconds ?: 30).coerceAtLeast(1)
                 var stage by remember { mutableStateOf(if (currentSet.perSide) "LEFT" else "HOLD") }
                 var rem by remember { mutableIntStateOf(targetSec) }
+                val stageColor = when {
+                    stage == "SWAP" -> WearColors.Amber
+                    currentEx.phase == WorkoutPhase.WARMUP -> WearColors.Warmup
+                    else -> WearColors.Cooldown
+                }
+                val stageTotal = if (stage == "SWAP") 5f else targetSec.toFloat()
+
                 LaunchedEffect(stage) {
                     while (rem > 0) {
                         delay(1000L)
@@ -536,15 +585,46 @@ private fun WearActiveWorkoutScreen(
                         }
                     }
                 }
-                Column(
-                    modifier = Modifier.fillMaxSize().background(Color.Black).padding(16.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.Center,
-                ) {
-                    Text(stage, color = Color(0xFFF97316), fontWeight = FontWeight.Bold, fontSize = 13.sp)
-                    Text(UnitConverter.formatDuration(rem), fontSize = 34.sp, fontWeight = FontWeight.Bold)
-                    Spacer(Modifier.height(8.dp))
-                    CompactChip(onClick = { overlay = WatchOverlay.NONE }, label = { Text("Cancel") })
+                Box(modifier = Modifier.fillMaxSize().background(WearColors.Bg)) {
+                    CircularProgressIndicator(
+                        progress = (rem / stageTotal).coerceIn(0f, 1f),
+                        modifier = Modifier.fillMaxSize().padding(4.dp),
+                        indicatorColor = stageColor,
+                        trackColor = WearColors.Track,
+                        strokeWidth = 5.dp,
+                    )
+                    Column(
+                        modifier = Modifier.fillMaxSize().padding(22.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center,
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(999.dp))
+                                .background(stageColor.copy(alpha = 0.2f))
+                                .padding(horizontal = 10.dp, vertical = 2.dp),
+                        ) {
+                            Text(
+                                when (stage) {
+                                    "LEFT" -> "LEFT SIDE"
+                                    "SWAP" -> "SWITCH"
+                                    "RIGHT" -> "RIGHT SIDE"
+                                    else -> "HOLD"
+                                },
+                                color = stageColor,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 10.sp,
+                            )
+                        }
+                        Spacer(Modifier.height(6.dp))
+                        Text(UnitConverter.formatDuration(rem), fontSize = 36.sp, fontWeight = FontWeight.Bold)
+                        Spacer(Modifier.height(10.dp))
+                        CompactChip(
+                            onClick = { overlay = WatchOverlay.NONE },
+                            label = { Text("Cancel") },
+                            colors = ChipDefaults.secondaryChipColors(backgroundColor = WearColors.SurfaceElevated),
+                        )
+                    }
                 }
                 return
             }
@@ -553,185 +633,240 @@ private fun WearActiveWorkoutScreen(
         WatchOverlay.NONE -> Unit
     }
 
-    // Rest timer overlay when active
+    // Rest timer overlay with full-bezel circular progress ring
     if (restRemaining > 0) {
-        Column(
-            modifier = Modifier.fillMaxSize().background(Color.Black).padding(14.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center,
-        ) {
-            Text("REST", color = Color(0xFFF59E0B), fontWeight = FontWeight.Bold, fontSize = 12.sp)
-            Text(UnitConverter.formatDuration(restRemaining), fontSize = 36.sp, fontWeight = FontWeight.Bold, color = Color(0xFFF59E0B))
-            liveHr?.let { Text("♥ $it bpm", fontSize = 12.sp, color = Color(0xFFEF4444)) }
-            Spacer(Modifier.height(8.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                CompactChip(onClick = {
-                    scope.launch {
-                        val newEnd = (session.restEndEpochMs ?: return@launch) - 15_000L
-                        app.localStore.saveActiveSession(session.copy(restEndEpochMs = newEnd))
-                        app.wearClient.sendObject(WearSyncPaths.CMD_REST_TIMER, WatchCommandPayload(session.workoutId, restEndEpochMs = newEnd))
-                    }
-                }, label = { Text("-15") })
-                CompactChip(onClick = {
-                    scope.launch {
-                        val newEnd = (session.restEndEpochMs ?: return@launch) + 15_000L
-                        app.localStore.saveActiveSession(session.copy(restEndEpochMs = newEnd))
-                        app.wearClient.sendObject(WearSyncPaths.CMD_REST_TIMER, WatchCommandPayload(session.workoutId, restEndEpochMs = newEnd))
-                    }
-                }, label = { Text("+15") })
-            }
-            Spacer(Modifier.height(4.dp))
-            CompactChip(
-                onClick = {
-                    scope.launch {
-                        app.localStore.saveActiveSession(session.copy(restEndEpochMs = null, restDurationSeconds = 0))
-                        app.wearClient.sendObject(WearSyncPaths.CMD_REST_TIMER, WatchCommandPayload(session.workoutId, restEndEpochMs = null))
-                    }
-                },
-                label = { Text("Skip") },
-                colors = ChipDefaults.primaryChipColors(backgroundColor = Color(0xFFF59E0B), contentColor = Color.Black),
+        val totalRest = session.restDurationSeconds.coerceAtLeast(restRemaining).coerceAtLeast(1).toFloat()
+        Box(modifier = Modifier.fillMaxSize().background(WearColors.Bg)) {
+            CircularProgressIndicator(
+                progress = (restRemaining / totalRest).coerceIn(0f, 1f),
+                modifier = Modifier.fillMaxSize().padding(4.dp),
+                indicatorColor = WearColors.Amber,
+                trackColor = WearColors.Track,
+                strokeWidth = 5.dp,
             )
+            Column(
+                modifier = Modifier.fillMaxSize().padding(20.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center,
+            ) {
+                Text("REST", color = WearColors.Amber, fontWeight = FontWeight.Bold, fontSize = 11.sp)
+                Text(UnitConverter.formatDuration(restRemaining), fontSize = 38.sp, fontWeight = FontWeight.Bold, color = Color.White)
+                liveHr?.let { Text("♥ $it bpm", fontSize = 11.sp, color = WearColors.Danger) }
+                Spacer(Modifier.height(10.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(
+                        onClick = {
+                            scope.launch {
+                                val newEnd = (session.restEndEpochMs ?: return@launch) - 15_000L
+                                app.localStore.saveActiveSession(session.copy(restEndEpochMs = newEnd))
+                                app.wearClient.sendObject(WearSyncPaths.CMD_REST_TIMER, WatchCommandPayload(session.workoutId, restEndEpochMs = newEnd))
+                            }
+                        },
+                        modifier = Modifier.size(38.dp),
+                        colors = ButtonDefaults.secondaryButtonColors(backgroundColor = WearColors.SurfaceElevated),
+                    ) { Text("-15", fontSize = 10.sp) }
+                    CompactChip(
+                        onClick = {
+                            scope.launch {
+                                app.localStore.saveActiveSession(session.copy(restEndEpochMs = null, restDurationSeconds = 0))
+                                app.wearClient.sendObject(WearSyncPaths.CMD_REST_TIMER, WatchCommandPayload(session.workoutId, restEndEpochMs = null))
+                            }
+                        },
+                        label = { Text("Skip", fontSize = 11.sp, fontWeight = FontWeight.Bold) },
+                        colors = ChipDefaults.primaryChipColors(backgroundColor = WearColors.Amber, contentColor = Color.Black),
+                    )
+                    Button(
+                        onClick = {
+                            scope.launch {
+                                val newEnd = (session.restEndEpochMs ?: return@launch) + 15_000L
+                                app.localStore.saveActiveSession(session.copy(restEndEpochMs = newEnd))
+                                app.wearClient.sendObject(WearSyncPaths.CMD_REST_TIMER, WatchCommandPayload(session.workoutId, restEndEpochMs = newEnd))
+                            }
+                        },
+                        modifier = Modifier.size(38.dp),
+                        colors = ButtonDefaults.secondaryButtonColors(backgroundColor = WearColors.SurfaceElevated),
+                    ) { Text("+15", fontSize = 10.sp) }
+                }
+            }
         }
         return
     }
 
-    // Active workout main screen
-    Column(
-        modifier = Modifier.fillMaxSize().background(Color.Black).padding(horizontal = 12.dp, vertical = 14.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.SpaceBetween,
-    ) {
-        // Top live metrics strip
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(UnitConverter.formatDuration(elapsedSec), fontSize = 11.sp, color = Color(0xFF8B949E))
-            liveHr?.let { Text("♥ $it", fontSize = 11.sp, color = Color(0xFFEF4444), fontWeight = FontWeight.Bold) }
-            liveKcal?.let { Text("${it.toInt()} kcal", fontSize = 11.sp, color = Color(0xFFF59E0B)) }
-        }
+    // Active workout main screen with subtle workout-progress arc around the bezel
+    val sessionProgress = if (totalSets > 0) completedTotalSets.toFloat() / totalSets else 0f
+    Box(modifier = Modifier.fillMaxSize().background(WearColors.Bg)) {
+        CircularProgressIndicator(
+            progress = sessionProgress.coerceIn(0f, 1f),
+            modifier = Modifier.fillMaxSize().padding(3.dp),
+            indicatorColor = WearColors.Primary.copy(alpha = 0.75f),
+            trackColor = WearColors.Track.copy(alpha = 0.45f),
+            strokeWidth = 3.dp,
+        )
 
-        if (currentEx == null || currentSet == null) {
-            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("No exercises yet", fontSize = 14.sp)
-                CompactChip(onClick = { overlay = WatchOverlay.QUICK_ADD }, label = { Text("+ Add Exercise") })
-                CompactChip(onClick = { overlay = WatchOverlay.FINISH_CONFIRM }, label = { Text("Finish") })
-            }
-        } else {
-            val phaseColor = when (currentEx.phase) {
-                WorkoutPhase.WARMUP -> Color(0xFFF97316)
-                WorkoutPhase.MAIN -> Color(0xFF2F81F7)
-                WorkoutPhase.COOLDOWN -> Color(0xFFA855F7)
-            }
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Text(currentEx.phase.label.uppercase(), fontSize = 10.sp, fontWeight = FontWeight.Bold, color = phaseColor)
-                Text(
-                    currentEx.name,
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.Bold,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                    textAlign = TextAlign.Center,
-                )
-                val targetLabel = if (currentEx.category == ExerciseCategory.DURATION) {
-                    "Set ${currentSetIdx + 1}/${currentEx.sets.size} • ${currentSet.durationSeconds ?: 30}s" + if (currentSet.perSide) " L/R" else ""
-                } else {
-                    "Set ${currentSetIdx + 1}/${currentEx.sets.size} • ${currentSet.weightKg?.let { UnitConverter.formatWeight(it, currentEx.unit, true) } ?: "BW"} × ${currentSet.reps ?: 0}"
-                }
-                Text(targetLabel, fontSize = 12.sp, color = Color(0xFFD6E6FF))
-            }
-
-            // Main tactile action button
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = 16.dp, vertical = 18.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.SpaceBetween,
+        ) {
+            // Top live metrics strip
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                if (currentEx.category != ExerciseCategory.DURATION) {
-                    Button(
-                        onClick = { overlay = WatchOverlay.EDIT_SET },
-                        modifier = Modifier.size(40.dp),
-                        colors = ButtonDefaults.secondaryButtonColors(backgroundColor = Color(0xFF1E2633)),
-                    ) { Icon(Icons.Default.Edit, contentDescription = "Edit", modifier = Modifier.size(18.dp)) }
-                }
-                Button(
-                    onClick = {
-                        if (currentEx.category == ExerciseCategory.DURATION) {
-                            overlay = WatchOverlay.HOLD_TIMER
-                        } else {
-                            scope.launch {
-                                val now = System.currentTimeMillis()
-                                val updatedExs = session.exercises.map { ex ->
-                                    if (ex.workoutExerciseId != currentEx.workoutExerciseId) ex
-                                    else ex.copy(
-                                        sets = ex.sets.map { s ->
-                                            if (s.setId != currentSet.setId) s
-                                            else s.copy(isCompleted = true, completedAtEpochMs = now, updatedAtEpochMs = now)
-                                        },
-                                    )
-                                }
-                                val restSec = currentEx.restSeconds.coerceAtLeast(0)
-                                val restEnd = if (restSec > 0) now + restSec * 1000L else null
-                                app.localStore.saveActiveSession(
-                                    session.copy(
-                                        exercises = updatedExs,
-                                        restEndEpochMs = restEnd,
-                                        restDurationSeconds = restSec,
-                                        updatedAtEpochMs = now,
-                                    ),
-                                )
-                                WatchWorkoutService.buzz(context, false)
-                                app.wearClient.sendObject(
-                                    WearSyncPaths.CMD_COMPLETE_SET,
-                                    WatchCommandPayload(
-                                        workoutId = session.workoutId,
-                                        workoutExerciseId = currentEx.workoutExerciseId,
-                                        setId = currentSet.setId,
-                                        weightKg = currentSet.weightKg,
-                                        reps = currentSet.reps,
-                                        isCompleted = true,
-                                    ),
-                                )
-                                if (restEnd != null) {
-                                    app.wearClient.sendObject(
-                                        WearSyncPaths.CMD_REST_TIMER,
-                                        WatchCommandPayload(session.workoutId, restEndEpochMs = restEnd, restDurationSeconds = restSec),
-                                    )
-                                }
-                                // Auto-advance to next exercise if all sets complete
-                                val updatedCur = updatedExs.first { it.workoutExerciseId == currentEx.workoutExerciseId }
-                                if (updatedCur.sets.all { it.isCompleted } && selectedExIndex < orderedExercises.lastIndex) {
-                                    selectedExIndex += 1
-                                }
-                            }
-                        }
-                    },
-                    modifier = Modifier.size(52.dp),
-                    colors = ButtonDefaults.primaryButtonColors(backgroundColor = Color(0xFF22C55E)),
-                ) {
-                    Icon(
-                        if (currentEx.category == ExerciseCategory.DURATION) Icons.Default.Timer else Icons.Default.Check,
-                        contentDescription = "Complete Set",
-                        tint = Color.Black,
+                Text(UnitConverter.formatDuration(elapsedSec), fontSize = 11.sp, color = WearColors.Muted)
+                liveHr?.let { Text("♥ $it", fontSize = 11.sp, color = WearColors.Danger, fontWeight = FontWeight.Bold) }
+                liveKcal?.let { Text("${it.toInt()}", fontSize = 11.sp, color = WearColors.Amber) }
+            }
+
+            if (currentEx == null || currentSet == null) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("No exercises yet", fontSize = 13.sp, color = WearColors.Muted)
+                    CompactChip(onClick = { overlay = WatchOverlay.QUICK_ADD }, label = { Text("+ Add") })
+                    CompactChip(
+                        onClick = { overlay = WatchOverlay.FINISH_CONFIRM },
+                        label = { Text("Finish") },
+                        colors = ChipDefaults.primaryChipColors(backgroundColor = WearColors.Emerald, contentColor = Color.Black),
                     )
                 }
-            }
+            } else {
+                val phaseColor = when (currentEx.phase) {
+                    WorkoutPhase.WARMUP -> WearColors.Warmup
+                    WorkoutPhase.MAIN -> WearColors.Primary
+                    WorkoutPhase.COOLDOWN -> WearColors.Cooldown
+                }
+                Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(999.dp))
+                            .background(phaseColor.copy(alpha = 0.2f))
+                            .padding(horizontal = 8.dp, vertical = 2.dp),
+                    ) {
+                        Text(currentEx.phase.label.uppercase(), fontSize = 9.sp, fontWeight = FontWeight.Bold, color = phaseColor)
+                    }
+                    Text(
+                        currentEx.name,
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        textAlign = TextAlign.Center,
+                    )
+                    val targetLabel = if (currentEx.category == ExerciseCategory.DURATION) {
+                        "Set ${currentSetIdx + 1}/${currentEx.sets.size} · ${currentSet.durationSeconds ?: 30}s" + if (currentSet.perSide) " L/R" else ""
+                    } else {
+                        "Set ${currentSetIdx + 1}/${currentEx.sets.size} · ${currentSet.weightKg?.let { UnitConverter.formatWeight(it, currentEx.unit, true) } ?: "BW"} × ${currentSet.reps ?: 0}"
+                    }
+                    Text(targetLabel, fontSize = 12.sp, color = Color(0xFFDBEAFE), fontWeight = FontWeight.Medium)
+                }
 
-            // Bottom quick navigation & actions
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                CompactChip(
-                    onClick = { if (selectedExIndex > 0) selectedExIndex -= 1 },
-                    label = { Text("◀", fontSize = 10.sp) },
-                    colors = ChipDefaults.secondaryChipColors(backgroundColor = Color(0xFF151B24)),
-                )
-                CompactChip(
-                    onClick = { overlay = WatchOverlay.QUICK_ADD },
-                    label = { Text("+", fontSize = 12.sp) },
-                    colors = ChipDefaults.secondaryChipColors(backgroundColor = Color(0xFF151B24)),
-                )
-                CompactChip(
-                    onClick = { overlay = WatchOverlay.FINISH_CONFIRM },
-                    label = { Text("End", fontSize = 10.sp) },
-                    colors = ChipDefaults.secondaryChipColors(backgroundColor = Color(0xFF3E1D07)),
-                )
-                CompactChip(
-                    onClick = { if (selectedExIndex < orderedExercises.lastIndex) selectedExIndex += 1 },
-                    label = { Text("▶", fontSize = 10.sp) },
-                    colors = ChipDefaults.secondaryChipColors(backgroundColor = Color(0xFF151B24)),
-                )
+                // Centered tactile action row (prev / CHECK / next) — never clips on round bezel
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Button(
+                        onClick = { if (selectedExIndex > 0) selectedExIndex -= 1 },
+                        enabled = selectedExIndex > 0,
+                        modifier = Modifier.size(36.dp),
+                        colors = ButtonDefaults.secondaryButtonColors(backgroundColor = WearColors.SurfaceElevated),
+                    ) {
+                        Icon(Icons.Default.ChevronLeft, contentDescription = "Previous", modifier = Modifier.size(20.dp))
+                    }
+
+                    Button(
+                        onClick = {
+                            if (currentEx.category == ExerciseCategory.DURATION) {
+                                overlay = WatchOverlay.HOLD_TIMER
+                            } else {
+                                scope.launch {
+                                    val now = System.currentTimeMillis()
+                                    val updatedExs = session.exercises.map { ex ->
+                                        if (ex.workoutExerciseId != currentEx.workoutExerciseId) ex
+                                        else ex.copy(
+                                            sets = ex.sets.map { s ->
+                                                if (s.setId != currentSet.setId) s
+                                                else s.copy(isCompleted = true, completedAtEpochMs = now, updatedAtEpochMs = now)
+                                            },
+                                        )
+                                    }
+                                    val restSec = currentEx.restSeconds.coerceAtLeast(0)
+                                    val restEnd = if (restSec > 0) now + restSec * 1000L else null
+                                    app.localStore.saveActiveSession(
+                                        session.copy(
+                                            exercises = updatedExs,
+                                            restEndEpochMs = restEnd,
+                                            restDurationSeconds = restSec,
+                                            updatedAtEpochMs = now,
+                                        ),
+                                    )
+                                    WatchWorkoutService.buzz(context, false)
+                                    app.wearClient.sendObject(
+                                        WearSyncPaths.CMD_COMPLETE_SET,
+                                        WatchCommandPayload(
+                                            workoutId = session.workoutId,
+                                            workoutExerciseId = currentEx.workoutExerciseId,
+                                            setId = currentSet.setId,
+                                            weightKg = currentSet.weightKg,
+                                            reps = currentSet.reps,
+                                            isCompleted = true,
+                                        ),
+                                    )
+                                    if (restEnd != null) {
+                                        app.wearClient.sendObject(
+                                            WearSyncPaths.CMD_REST_TIMER,
+                                            WatchCommandPayload(session.workoutId, restEndEpochMs = restEnd, restDurationSeconds = restSec),
+                                        )
+                                    }
+                                    val updatedCur = updatedExs.first { it.workoutExerciseId == currentEx.workoutExerciseId }
+                                    if (updatedCur.sets.all { it.isCompleted } && selectedExIndex < orderedExercises.lastIndex) {
+                                        selectedExIndex += 1
+                                    }
+                                }
+                            }
+                        },
+                        modifier = Modifier.size(54.dp),
+                        colors = ButtonDefaults.primaryButtonColors(backgroundColor = WearColors.Emerald),
+                    ) {
+                        Icon(
+                            if (currentEx.category == ExerciseCategory.DURATION) Icons.Default.Timer else Icons.Default.Check,
+                            contentDescription = "Complete Set",
+                            tint = Color.Black,
+                            modifier = Modifier.size(26.dp),
+                        )
+                    }
+
+                    Button(
+                        onClick = { if (selectedExIndex < orderedExercises.lastIndex) selectedExIndex += 1 },
+                        enabled = selectedExIndex < orderedExercises.lastIndex,
+                        modifier = Modifier.size(36.dp),
+                        colors = ButtonDefaults.secondaryButtonColors(backgroundColor = WearColors.SurfaceElevated),
+                    ) {
+                        Icon(Icons.Default.ChevronRight, contentDescription = "Next", modifier = Modifier.size(20.dp))
+                    }
+                }
+
+                // Bottom compact utility row: Edit | + | End
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    if (currentEx.category != ExerciseCategory.DURATION) {
+                        Button(
+                            onClick = { overlay = WatchOverlay.EDIT_SET },
+                            modifier = Modifier.size(34.dp),
+                            colors = ButtonDefaults.secondaryButtonColors(backgroundColor = WearColors.SurfaceElevated),
+                        ) { Icon(Icons.Default.Edit, contentDescription = "Edit", modifier = Modifier.size(15.dp)) }
+                    }
+                    Button(
+                        onClick = { overlay = WatchOverlay.QUICK_ADD },
+                        modifier = Modifier.size(34.dp),
+                        colors = ButtonDefaults.secondaryButtonColors(backgroundColor = WearColors.SurfaceElevated),
+                    ) { Icon(Icons.Default.Add, contentDescription = "Add", modifier = Modifier.size(16.dp)) }
+                    CompactChip(
+                        onClick = { overlay = WatchOverlay.FINISH_CONFIRM },
+                        label = { Text("End", fontSize = 10.sp, fontWeight = FontWeight.Bold) },
+                        colors = ChipDefaults.secondaryChipColors(backgroundColor = Color(0xFF38141E), contentColor = WearColors.Danger),
+                    )
+                }
             }
         }
     }

@@ -1,25 +1,21 @@
 package com.purelift.app.ui.analytics
 
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.EmojiEvents
+import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.purelift.app.AppContainer
+import com.purelift.app.ui.components.*
 import com.purelift.app.ui.theme.PureLiftColors
 import com.purelift.core.domain.PrCalculator
 import com.purelift.core.domain.UnitConverter
@@ -48,115 +44,131 @@ fun ExerciseChartScreen(
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
         topBar = {
-            TopAppBar(
-                title = { Text(exercise?.name ?: "Exercise Progression") },
-                navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.Default.ArrowBack, contentDescription = "Back") } },
-            )
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(MaterialTheme.colorScheme.background)
+                    .statusBarsPadding(),
+            ) {
+                TopAppBar(
+                    title = { Text(exercise?.name ?: "Exercise Progression", maxLines = 1) },
+                    navigationIcon = {
+                        IconButton(onClick = onBack) {
+                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                        }
+                    },
+                    colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background),
+                    windowInsets = WindowInsets(0, 0, 0, 0),
+                )
+                HorizontalDivider(thickness = 1.dp, color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
+            }
         },
     ) { innerPadding ->
         LazyColumn(
-            modifier = Modifier.fillMaxSize().padding(innerPadding).padding(horizontal = 16.dp),
+            modifier = Modifier.fillMaxSize().padding(innerPadding),
             verticalArrangement = Arrangement.spacedBy(12.dp),
-            contentPadding = PaddingValues(bottom = 32.dp),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 40.dp),
         ) {
             if (exercise != null) {
                 val unit = UnitConverter.effectiveWeightUnit(exercise, prefs)
                 item {
-                    Text(
-                        "${exercise.primaryMuscle.label} • ${exercise.equipment.label}" +
-                            if (exercise.pinnedNote.isNotBlank()) "\n📌 ${exercise.pinnedNote}" else "",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                item {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        listOf("1RM", "Heaviest", "Volume").forEach { m ->
-                            FilterChip(selected = metric == m, onClick = { metric = m }, label = { Text(m) })
+                        PureLiftPillBadge(exercise.primaryMuscle.label, MaterialTheme.colorScheme.onSecondaryContainer, MaterialTheme.colorScheme.secondaryContainer)
+                        PureLiftPillBadge(exercise.equipment.label, MaterialTheme.colorScheme.onSurfaceVariant, MaterialTheme.colorScheme.surfaceContainerHigh)
+                        PhaseBadge(exercise.defaultPhase)
+                    }
+                    if (exercise.pinnedNote.isNotBlank()) {
+                        Spacer(Modifier.height(10.dp))
+                        PureLiftCard(
+                            containerColor = PureLiftColors.AmberDim.copy(alpha = 0.6f),
+                            borderColor = PureLiftColors.Amber.copy(alpha = 0.35f),
+                            cornerRadius = 12.dp,
+                            contentPadding = PaddingValues(12.dp),
+                        ) {
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Icon(Icons.Default.PushPin, contentDescription = null, tint = PureLiftColors.Amber, modifier = Modifier.size(15.dp))
+                                Text(exercise.pinnedNote, style = MaterialTheme.typography.bodySmall, color = PureLiftColors.Amber)
+                            }
                         }
                     }
                 }
+
                 item {
-                    val values = series.map { p ->
+                    PureLiftSegmentedControl(
+                        options = listOf("1RM", "Heaviest", "Volume"),
+                        selected = metric,
+                        label = { it },
+                        onSelect = { metric = it },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+
+                item {
+                    val chartPoints = series.map { p ->
                         val rawKg = when (metric) {
                             "1RM" -> p.estimated1RmKg
                             "Heaviest" -> p.heaviestWeightKg
                             else -> p.sessionVolumeKg
                         }
-                        UnitConverter.weightFromKg(rawKg, unit).toFloat()
+                        ChartPoint(
+                            value = UnitConverter.weightFromKg(rawKg, unit).toFloat(),
+                            label = dateFmt.format(Date(p.timestampEpochMs)),
+                        )
                     }
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(14.dp))
-                            .background(MaterialTheme.colorScheme.surfaceContainer)
-                            .padding(14.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
+                    PureLiftCard {
                         Text("$metric Trend (${unit.symbol})", style = MaterialTheme.typography.titleMedium)
-                        if (values.isEmpty()) {
-                            Text("Log completed Main sets for this exercise to populate progression charts.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Spacer(Modifier.height(10.dp))
+                        if (chartPoints.isEmpty()) {
+                            Text(
+                                "Log completed Main sets for this exercise to populate progression charts.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
                         } else {
-                            TrendLineChart(values = values, modifier = Modifier.fillMaxWidth().height(190.dp))
-                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                Text(dateFmt.format(Date(series.first().timestampEpochMs)), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                Text(
-                                    "Latest: ${String.format("%.1f", values.last())} ${unit.symbol}",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = PureLiftColors.ElectricBlue,
-                                )
-                                Text(dateFmt.format(Date(series.last().timestampEpochMs)), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            }
+                            InteractiveTrendChart(
+                                points = chartPoints,
+                                unitSuffix = unit.symbol,
+                                accentColor = MaterialTheme.colorScheme.primary,
+                            )
                         }
                     }
                 }
 
-                item { Text("Personal Records", style = MaterialTheme.typography.titleMedium) }
+                item {
+                    PureLiftSectionHeader(title = "Personal Records")
+                }
+
                 if (exPrs.isEmpty()) {
-                    item { Text("No PRs recorded yet.", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall) }
+                    item {
+                        Text(
+                            "No PRs recorded yet for this exercise.",
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                    }
                 } else {
                     items(exPrs) { pr ->
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(10.dp))
-                                .background(MaterialTheme.colorScheme.surfaceContainer)
-                                .padding(12.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Column {
-                                Text(pr.prType.label, fontWeight = FontWeight.SemiBold, color = PureLiftColors.Amber)
-                                Text(dateFmt.format(Date(pr.achievedAtEpochMs)), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        PureLiftCard(cornerRadius = 12.dp, contentPadding = PaddingValues(14.dp)) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                    Icon(Icons.Default.EmojiEvents, contentDescription = null, tint = PureLiftColors.Amber, modifier = Modifier.size(20.dp))
+                                    Column {
+                                        Text(pr.prType.label, style = MaterialTheme.typography.titleSmall, color = PureLiftColors.Amber)
+                                        Text(dateFmt.format(Date(pr.achievedAtEpochMs)), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    }
+                                }
+                                Text(UnitConverter.formatWeight(pr.value, unit, true), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                             }
-                            Text(UnitConverter.formatWeight(pr.value, unit, true), fontWeight = FontWeight.Bold)
                         }
                     }
                 }
             }
-        }
-    }
-}
-
-@Composable
-private fun TrendLineChart(values: List<Float>, modifier: Modifier = Modifier) {
-    val lineColor = PureLiftColors.ElectricBlue
-    Canvas(modifier = modifier) {
-        if (values.isEmpty()) return@Canvas
-        val minV = (values.minOrNull() ?: 0f) * 0.92f
-        val maxV = maxOf((values.maxOrNull() ?: 1f) * 1.05f, minV + 1f)
-        val stepX = if (values.size == 1) size.width else size.width / (values.size - 1)
-
-        val path = Path()
-        values.forEachIndexed { idx, v ->
-            val x = if (values.size == 1) size.width / 2f else idx * stepX
-            val y = size.height - ((v - minV) / (maxV - minV)) * size.height
-            if (idx == 0) path.moveTo(x, y) else path.lineTo(x, y)
-            drawCircle(color = lineColor, radius = 5f, center = Offset(x, y))
-        }
-        if (values.size > 1) {
-            drawPath(path = path, color = lineColor, style = Stroke(width = 4f, cap = StrokeCap.Round))
         }
     }
 }

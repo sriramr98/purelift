@@ -5,6 +5,8 @@ import android.os.Build
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -14,6 +16,7 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
@@ -21,9 +24,17 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -49,41 +60,50 @@ fun phaseContainer(phase: WorkoutPhase): Color = when (phase) {
 
 @Composable
 fun PhaseBadge(phase: WorkoutPhase, modifier: Modifier = Modifier) {
-    Box(
-        modifier = modifier
-            .clip(RoundedCornerShape(6.dp))
-            .background(phaseContainer(phase))
-            .padding(horizontal = 8.dp, vertical = 3.dp),
-    ) {
-        Text(
-            text = phase.label.uppercase(),
-            color = phaseAccent(phase),
-            style = MaterialTheme.typography.labelSmall,
-            fontWeight = FontWeight.Bold,
-        )
+    PureLiftPillBadge(
+        text = phase.label.uppercase(),
+        color = phaseAccent(phase),
+        containerColor = phaseContainer(phase),
+        modifier = modifier,
+    )
+}
+
+fun triggerLightHaptic(context: Context) {
+    runCatching {
+        val effect = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            VibrationEffect.createPredefined(VibrationEffect.EFFECT_CLICK)
+        } else {
+            VibrationEffect.createOneShot(28, 120)
+        }
+        vibrateWith(context, effect)
     }
 }
 
-private fun pulseHaptic(context: Context, strong: Boolean = false) {
+fun pulseHaptic(context: Context, strong: Boolean = false) {
     runCatching {
         val effect = if (strong) {
             VibrationEffect.createWaveform(longArrayOf(0, 180, 90, 180), -1)
         } else {
-            VibrationEffect.createOneShot(120, VibrationEffect.DEFAULT_AMPLITUDE)
+            VibrationEffect.createOneShot(110, VibrationEffect.DEFAULT_AMPLITUDE)
         }
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            context.getSystemService(VibratorManager::class.java)?.defaultVibrator?.vibrate(effect)
-        } else {
-            @Suppress("DEPRECATION")
-            context.getSystemService(Vibrator::class.java)?.vibrate(effect)
-        }
+        vibrateWith(context, effect)
+    }
+}
+
+private fun vibrateWith(context: Context, effect: VibrationEffect) {
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+        context.getSystemService(VibratorManager::class.java)?.defaultVibrator?.vibrate(effect)
+    } else {
+        @Suppress("DEPRECATION")
+        context.getSystemService(Vibrator::class.java)?.vibrate(effect)
     }
 }
 
 /**
- * Interactive countdown hold timer supporting L/R unilateral per-side drills with automatic
- * haptic transition from Left side -> brief swap countdown -> Right side -> Complete.
+ * Interactive countdown hold timer bottom sheet with a large circular progress ring and
+ * L/R unilateral per-side automatic transition with haptic cues.
  */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun HoldTimerDialog(
     exerciseName: String,
@@ -94,6 +114,7 @@ fun HoldTimerDialog(
     onDismiss: () -> Unit,
 ) {
     val context = LocalContext.current
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var running by remember { mutableStateOf(false) }
     var stage by remember { mutableStateOf(if (perSide) "LEFT" else "HOLD") }
     var remaining by remember { mutableIntStateOf(durationSeconds.coerceAtLeast(5)) }
@@ -124,58 +145,144 @@ fun HoldTimerDialog(
         }
     }
 
-    AlertDialog(
+    val accent = if (stage == "SWAP") PureLiftColors.Amber else phaseAccent(phase)
+    val total = if (stage == "SWAP") 5f else durationSeconds.coerceAtLeast(1).toFloat()
+    val fraction = (remaining / total).coerceIn(0f, 1f)
+    val trackColor = MaterialTheme.colorScheme.surfaceContainerHighest
+
+    ModalBottomSheet(
         onDismissRequest = onDismiss,
-        title = { Text(exerciseName, maxLines = 2, overflow = TextOverflow.Ellipsis) },
-        text = {
-            Column(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                PhaseBadge(phase)
-                val label = when (stage) {
-                    "LEFT" -> "Left Side"
-                    "SWAP" -> "Switch Sides"
-                    "RIGHT" -> "Right Side"
-                    else -> "Hold"
+        sheetState = sheetState,
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .navigationBarsPadding()
+                .padding(horizontal = 20.dp)
+                .padding(bottom = 24.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            PhaseBadge(phase)
+            Text(
+                text = exerciseName,
+                style = MaterialTheme.typography.titleLarge,
+                textAlign = TextAlign.Center,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+
+            if (perSide) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf("LEFT" to "Left", "SWAP" to "Switch", "RIGHT" to "Right").forEach { (key, label) ->
+                        val active = stage == key
+                        PureLiftPillBadge(
+                            text = label.uppercase(),
+                            color = if (active) Color.Black else MaterialTheme.colorScheme.onSurfaceVariant,
+                            containerColor = if (active) accent else MaterialTheme.colorScheme.surfaceContainerHigh,
+                        )
+                    }
                 }
-                Text(label, style = MaterialTheme.typography.titleMedium, color = phaseAccent(phase))
-                Text(
-                    text = UnitConverter.formatDuration(remaining),
-                    fontSize = 52.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onSurface,
-                )
-                val total = if (stage == "SWAP") 5f else durationSeconds.coerceAtLeast(1).toFloat()
-                LinearProgressIndicator(
-                    progress = { (remaining / total).coerceIn(0f, 1f) },
-                    modifier = Modifier.fillMaxWidth().height(8.dp).clip(RoundedCornerShape(4.dp)),
-                    color = phaseAccent(phase),
-                )
-                if (perSide) {
+            }
+
+            Box(
+                modifier = Modifier.size(196.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Canvas(modifier = Modifier.fillMaxSize().padding(10.dp)) {
+                    val strokeWidth = 14.dp.toPx()
+                    drawArc(
+                        color = trackColor,
+                        startAngle = -90f,
+                        sweepAngle = 360f,
+                        useCenter = false,
+                        style = Stroke(width = strokeWidth, cap = StrokeCap.Round),
+                    )
+                    drawArc(
+                        color = accent,
+                        startAngle = -90f,
+                        sweepAngle = 360f * fraction,
+                        useCenter = false,
+                        style = Stroke(width = strokeWidth, cap = StrokeCap.Round),
+                    )
+                }
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Text(
-                        "Auto-transitions Left → 5s switch → Right with haptic buzz",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        text = UnitConverter.formatDuration(remaining),
+                        fontSize = 46.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        style = LocalTextStyle.current.copy(fontFeatureSettings = "tnum"),
+                    )
+                    Text(
+                        text = when (stage) {
+                            "LEFT" -> "LEFT SIDE"
+                            "SWAP" -> "SWITCH SIDES"
+                            "RIGHT" -> "RIGHT SIDE"
+                            else -> "HOLD"
+                        },
+                        style = MaterialTheme.typography.labelSmall,
+                        color = accent,
+                        fontWeight = FontWeight.Bold,
                     )
                 }
             }
-        },
-        confirmButton = {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                TextButton(onClick = { onComplete(durationSeconds) }) { Text("Log Done") }
-                Button(onClick = { running = !running }) {
-                    Text(if (running) "Pause" else "Start")
+
+            Button(
+                onClick = {
+                    triggerLightHaptic(context)
+                    running = !running
+                },
+                modifier = Modifier.fillMaxWidth().height(52.dp),
+                shape = RoundedCornerShape(14.dp),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = accent,
+                    contentColor = Color.Black,
+                ),
+            ) {
+                Icon(
+                    imageVector = if (running) Icons.Default.Pause else Icons.Default.PlayArrow,
+                    contentDescription = null,
+                )
+                Spacer(Modifier.width(8.dp))
+                Text(if (running) "Pause Timer" else "Start Hold", fontWeight = FontWeight.Bold)
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                OutlinedButton(
+                    onClick = onDismiss,
+                    modifier = Modifier.weight(1f).height(46.dp),
+                    shape = RoundedCornerShape(12.dp),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                ) {
+                    Text("Close", color = MaterialTheme.colorScheme.onSurface)
+                }
+                FilledTonalButton(
+                    onClick = {
+                        triggerLightHaptic(context)
+                        onComplete(durationSeconds.coerceAtLeast(5))
+                    },
+                    modifier = Modifier.weight(1f).height(46.dp),
+                    shape = RoundedCornerShape(12.dp),
+                ) {
+                    Icon(Icons.Default.Check, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("Log Done", fontWeight = FontWeight.SemiBold)
                 }
             }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) { Text("Close") }
-        },
-    )
+        }
+    }
 }
 
+/**
+ * Barbell Plate Calculator bottom sheet with a visual barbell sleeve illustration
+ * and quick weight steppers.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun PlateCalculatorDialog(
     initialWeightKg: Double,
@@ -183,10 +290,13 @@ fun PlateCalculatorDialog(
     prefs: UserPreferences,
     onDismiss: () -> Unit,
 ) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val barWeight = if (unit == WeightUnit.KG) prefs.barWeightKg else prefs.barWeightLb
     val plates = if (unit == WeightUnit.KG) prefs.availablePlatesKg else prefs.availablePlatesLb
+    val step = if (unit == WeightUnit.KG) 2.5 else 5.0
+
     var targetText by remember {
-        val init = if (initialWeightKg > 0.0) UnitConverter.formatWeight(initialWeightKg, unit) else barWeight.toString()
+        val init = if (initialWeightKg > 0.0) UnitConverter.formatWeight(initialWeightKg, unit) else formatPlateNum(barWeight)
         mutableStateOf(init)
     }
     val targetValue = targetText.toDoubleOrNull() ?: barWeight
@@ -194,70 +304,238 @@ fun PlateCalculatorDialog(
         PlateCalculator.calculate(targetValue, barWeight, plates, unit)
     }
 
-    AlertDialog(
+    ModalBottomSheet(
         onDismissRequest = onDismiss,
-        title = { Text("Barbell Plate Calculator") },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        sheetState = sheetState,
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .navigationBarsPadding()
+                .padding(horizontal = 20.dp)
+                .padding(bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            Text("Plate Calculator", style = MaterialTheme.typography.titleLarge)
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                StepCircleButton(label = "−", onClick = {
+                    val next = (targetValue - step).coerceAtLeast(barWeight)
+                    targetText = formatPlateNum(next)
+                })
                 OutlinedTextField(
                     value = targetText,
                     onValueChange = { targetText = it.filter { c -> c.isDigit() || c == '.' } },
                     label = { Text("Target Total (${unit.symbol})") },
                     singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.weight(1f),
+                )
+                StepCircleButton(label = "+", onClick = {
+                    targetText = formatPlateNum(targetValue + step)
+                })
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                PureLiftPillBadge(
+                    text = "Bar ${formatPlateNum(barWeight)} ${unit.symbol}",
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                )
+                PureLiftPillBadge(
+                    text = "Loaded ${formatPlateNum(breakdown.achievedWeight)} ${unit.symbol}",
+                    color = PureLiftColors.Emerald,
+                    containerColor = PureLiftColors.EmeraldDim,
+                )
+            }
+
+            // Visual Barbell Sleeve Illustration
+            PureLiftCard(
+                containerColor = MaterialTheme.colorScheme.surfaceContainer,
+                contentPadding = PaddingValues(16.dp),
+            ) {
+                BarbellSleeveCanvas(
+                    platesPerSide = breakdown.platesPerSide,
+                    modifier = Modifier.fillMaxWidth().height(110.dp),
+                )
+            }
+
+            if (breakdown.platesPerSide.isEmpty()) {
+                Text(
+                    "Empty bar — no plates needed.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center,
                     modifier = Modifier.fillMaxWidth(),
                 )
+            } else {
                 Text(
-                    "Bar: ${String.format("%.2g", barWeight)} ${unit.symbol}  •  Achieved: ${String.format("%.2f", breakdown.achievedWeight)} ${unit.symbol}",
-                    style = MaterialTheme.typography.bodySmall,
+                    "Per side (collar → outside)",
+                    style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                if (breakdown.platesPerSide.isEmpty()) {
-                    Text("Empty bar — no plates needed.", style = MaterialTheme.typography.bodyMedium)
-                } else {
-                    Text("Per side (inside → outside):", style = MaterialTheme.typography.titleSmall)
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        items(breakdown.platesPerSide.withIndex().toList()) { (_, plate) ->
-                            val color = when {
-                                plate >= 25 || plate >= 45 -> Color(0xFFDC2626)
-                                plate >= 20 || plate >= 35 -> Color(0xFF2563EB)
-                                plate >= 15 -> Color(0xFFEAB308)
-                                plate >= 10 -> Color(0xFF16A34A)
-                                else -> Color(0xFF64748B)
-                            }
-                            Box(
-                                modifier = Modifier
-                                    .height(54.dp)
-                                    .widthIn(min = 38.dp)
-                                    .clip(RoundedCornerShape(8.dp))
-                                    .background(color)
-                                    .padding(horizontal = 8.dp),
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                Text(
-                                    text = if (plate % 1.0 == 0.0) plate.toInt().toString() else plate.toString(),
-                                    color = Color.White,
-                                    fontWeight = FontWeight.Bold,
-                                    style = MaterialTheme.typography.labelMedium,
-                                )
-                            }
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    items(breakdown.platesPerSide.withIndex().toList()) { (_, plate) ->
+                        val plateColor = plateColorFor(plate, unit)
+                        Box(
+                            modifier = Modifier
+                                .height(46.dp)
+                                .widthIn(min = 44.dp)
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(plateColor)
+                                .padding(horizontal = 10.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                text = formatPlateNum(plate),
+                                color = if (plateColor == Color(0xFFEAB308)) Color.Black else Color.White,
+                                fontWeight = FontWeight.Bold,
+                                style = MaterialTheme.typography.labelLarge,
+                            )
                         }
-                    }
-                    if (kotlin.math.abs(breakdown.delta) > 0.05) {
-                        Text(
-                            "Note: nearest achievable differs by ${String.format("%.2f", breakdown.delta)} ${unit.symbol}",
-                            color = PureLiftColors.Amber,
-                            style = MaterialTheme.typography.bodySmall,
-                        )
                     }
                 }
             }
-        },
-        confirmButton = {
-            Button(onClick = onDismiss) { Text("Done") }
-        },
-    )
+
+            if (kotlin.math.abs(breakdown.delta) > 0.05) {
+                PureLiftPillBadge(
+                    text = "Nearest achievable differs by ${String.format("%.2f", breakdown.delta)} ${unit.symbol}",
+                    color = PureLiftColors.Amber,
+                    containerColor = PureLiftColors.AmberDim,
+                )
+            }
+
+            Button(
+                onClick = onDismiss,
+                modifier = Modifier.fillMaxWidth().height(48.dp),
+                shape = RoundedCornerShape(12.dp),
+            ) { Text("Done", fontWeight = FontWeight.SemiBold) }
+        }
+    }
 }
 
+@Composable
+private fun BarbellSleeveCanvas(
+    platesPerSide: List<Double>,
+    modifier: Modifier = Modifier,
+) {
+    val barBrush = Brush.verticalGradient(
+        listOf(Color(0xFF94A3B8), Color(0xFFCBD5E1), Color(0xFF475569)),
+    )
+    val collarColor = Color(0xFF64748B)
+    Canvas(modifier = modifier) {
+        val cy = size.height / 2f
+        val shaftH = 10.dp.toPx()
+        val sleeveH = 16.dp.toPx()
+        val collarW = 14.dp.toPx()
+        val startX = 8.dp.toPx()
+
+        // Inner shaft extending from left edge
+        drawRect(
+            brush = barBrush,
+            topLeft = Offset(0f, cy - shaftH / 2f),
+            size = Size(startX + 26.dp.toPx(), shaftH),
+        )
+        // Collar stop
+        val collarX = startX + 22.dp.toPx()
+        drawRoundRect(
+            color = collarColor,
+            topLeft = Offset(collarX, cy - 22.dp.toPx()),
+            size = Size(collarW, 44.dp.toPx()),
+            cornerRadius = CornerRadius(4.dp.toPx(), 4.dp.toPx()),
+        )
+        // Sleeve bar
+        val sleeveStartX = collarX + collarW
+        drawRoundRect(
+            brush = barBrush,
+            topLeft = Offset(sleeveStartX, cy - sleeveH / 2f),
+            size = Size((size.width - sleeveStartX - 8.dp.toPx()).coerceAtLeast(10f), sleeveH),
+            cornerRadius = CornerRadius(3.dp.toPx(), 3.dp.toPx()),
+        )
+
+        // Stacked plates left-to-right from collar
+        var curX = sleeveStartX + 4.dp.toPx()
+        val maxPlateCount = platesPerSide.size.coerceAtLeast(1)
+        val availW = (size.width - curX - 24.dp.toPx()).coerceAtLeast(40f)
+        val gap = 3.dp.toPx()
+        val basePlateW = minOf(18.dp.toPx(), (availW - gap * maxPlateCount) / maxPlateCount).coerceAtLeast(8.dp.toPx())
+
+        platesPerSide.forEach { plate ->
+            val ratio = (plate / 25.0).coerceIn(0.38, 1.0).toFloat()
+            val h = when {
+                plate >= 20 -> 90.dp.toPx()
+                plate >= 15 -> 78.dp.toPx()
+                plate >= 10 -> 66.dp.toPx()
+                plate >= 5 -> 50.dp.toPx()
+                else -> (38f + ratio * 12f).dp.toPx()
+            }.coerceAtMost(size.height - 6.dp.toPx())
+            val plateW = if (plate >= 15) basePlateW else (basePlateW * 0.78f).coerceAtLeast(7.dp.toPx())
+            val color = when {
+                plate >= 25 || plate >= 45 -> Color(0xFFDC2626)
+                plate >= 20 || plate >= 35 -> Color(0xFF2563EB)
+                plate >= 15 -> Color(0xFFEAB308)
+                plate >= 10 -> Color(0xFF16A34A)
+                else -> Color(0xFF64748B)
+            }
+            if (curX + plateW <= size.width - 6.dp.toPx()) {
+                drawRoundRect(
+                    color = color,
+                    topLeft = Offset(curX, cy - h / 2f),
+                    size = Size(plateW, h),
+                    cornerRadius = CornerRadius(4.dp.toPx(), 4.dp.toPx()),
+                )
+                drawRoundRect(
+                    color = Color.White.copy(alpha = 0.18f),
+                    topLeft = Offset(curX + 1.dp.toPx(), cy - h / 2f + 2.dp.toPx()),
+                    size = Size((plateW - 2.dp.toPx()).coerceAtLeast(2f), 4.dp.toPx()),
+                    cornerRadius = CornerRadius(2.dp.toPx(), 2.dp.toPx()),
+                )
+                curX += plateW + gap
+            }
+        }
+    }
+}
+
+private fun plateColorFor(plate: Double, unit: WeightUnit): Color = when {
+    (unit == WeightUnit.KG && plate >= 25) || (unit == WeightUnit.LB && plate >= 45) -> Color(0xFFDC2626)
+    (unit == WeightUnit.KG && plate >= 20) || (unit == WeightUnit.LB && plate >= 35) -> Color(0xFF2563EB)
+    (unit == WeightUnit.KG && plate >= 15) || (unit == WeightUnit.LB && plate >= 25) -> Color(0xFFEAB308)
+    plate >= 10 -> Color(0xFF16A34A)
+    else -> Color(0xFF475569)
+}
+
+private fun formatPlateNum(v: Double): String =
+    if (v % 1.0 == 0.0) v.toInt().toString() else String.format("%.2g", v)
+
+@Composable
+private fun StepCircleButton(label: String, onClick: () -> Unit) {
+    val shape = RoundedCornerShape(12.dp)
+    Box(
+        modifier = Modifier
+            .size(48.dp)
+            .clip(shape)
+            .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+            .border(1.dp, MaterialTheme.colorScheme.outline, shape)
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(label, fontSize = 20.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+    }
+}
+
+/**
+ * Warm-up Ramp Generator bottom sheet with quick steppers and preview cards.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun WarmupGeneratorDialog(
     exerciseName: String,
@@ -267,55 +545,99 @@ fun WarmupGeneratorDialog(
     onInsertSets: (List<GeneratedWarmupSet>) -> Unit,
     onDismiss: () -> Unit,
 ) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val step = if (unit == WeightUnit.KG) 5.0 else 10.0
     var weightText by remember {
         val init = if (initialWorkingWeightKg > 0.0) UnitConverter.formatWeight(initialWorkingWeightKg, unit) else "100"
         mutableStateOf(init)
     }
-    val workingKg = UnitConverter.weightToKg(weightText.toDoubleOrNull() ?: 0.0, unit)
+    val workingValue = weightText.toDoubleOrNull() ?: 0.0
+    val workingKg = UnitConverter.weightToKg(workingValue, unit)
     val generated = remember(workingKg, unit, prefs.barWeightKg, prefs.barWeightLb) {
         WarmupSetGenerator.generate(workingKg, unit, prefs.barWeightKg, prefs.barWeightLb)
     }
 
-    AlertDialog(
+    ModalBottomSheet(
         onDismissRequest = onDismiss,
-        title = { Text("Warm-up Ramp Generator") },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        sheetState = sheetState,
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .navigationBarsPadding()
+                .padding(horizontal = 20.dp)
+                .padding(bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text("Warm-up Ramp Generator", style = MaterialTheme.typography.titleLarge)
                 Text(exerciseName, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                StepCircleButton(label = "−", onClick = {
+                    weightText = formatPlateNum((workingValue - step).coerceAtLeast(0.0))
+                })
                 OutlinedTextField(
                     value = weightText,
                     onValueChange = { weightText = it.filter { c -> c.isDigit() || c == '.' } },
                     label = { Text("Working Set Weight (${unit.symbol})") },
                     singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.weight(1f),
                 )
-                generated.forEachIndexed { idx, s ->
+                StepCircleButton(label = "+", onClick = {
+                    weightText = formatPlateNum(workingValue + step)
+                })
+            }
+
+            generated.forEachIndexed { idx, s ->
+                PureLiftCard(
+                    containerColor = MaterialTheme.colorScheme.surfaceContainer,
+                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
+                    cornerRadius = 12.dp,
+                ) {
                     Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(8.dp))
-                            .background(MaterialTheme.colorScheme.surfaceContainerHigh)
-                            .padding(horizontal = 12.dp, vertical = 8.dp),
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween,
                     ) {
-                        Text("W${idx + 1} (${s.percentLabel})", color = PureLiftColors.WarmupOrange, fontWeight = FontWeight.Bold)
-                        Text("${UnitConverter.formatWeight(s.weightKg, unit, true)} × ${s.reps} reps")
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            PureLiftPillBadge(
+                                text = "W${idx + 1}",
+                                color = PureLiftColors.WarmupOrange,
+                                containerColor = PureLiftColors.WarmupOrangeDim,
+                            )
+                            Text(s.percentLabel, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        Text(
+                            "${UnitConverter.formatWeight(s.weightKg, unit, true)} × ${s.reps} reps",
+                            style = MaterialTheme.typography.titleSmall,
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
                     }
                 }
             }
-        },
-        confirmButton = {
+
             Button(
                 onClick = { onInsertSets(generated) },
                 enabled = generated.isNotEmpty(),
+                modifier = Modifier.fillMaxWidth().height(48.dp),
+                shape = RoundedCornerShape(12.dp),
             ) {
-                Text("Insert ${generated.size} Sets")
+                Text("Insert ${generated.size} Warm-up Sets", fontWeight = FontWeight.SemiBold)
             }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) { Text("Cancel") }
-        },
-    )
+        }
+    }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -326,6 +648,7 @@ fun ExercisePickerSheet(
     onSelect: (Exercise) -> Unit,
     onDismiss: () -> Unit,
 ) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var query by remember { mutableStateOf("") }
     var phaseFilter by remember { mutableStateOf(initialPhaseFilter) }
     var muscleFilter by remember { mutableStateOf<MuscleGroup?>(null) }
@@ -340,73 +663,142 @@ fun ExercisePickerSheet(
         }
     }
 
-    ModalBottomSheet(onDismissRequest = onDismiss) {
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+    ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .fillMaxHeight(0.85f)
+                .fillMaxHeight(0.88f)
+                .navigationBarsPadding()
                 .padding(horizontal = 16.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            Text("Add Exercise", style = MaterialTheme.typography.titleLarge)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Text("Add Exercise", style = MaterialTheme.typography.titleLarge)
+                Text(
+                    "${filtered.size} found",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+
             OutlinedTextField(
                 value = query,
                 onValueChange = { query = it },
-                placeholder = { Text("Search ~500 exercises & drills...") },
+                placeholder = { Text("Search exercises, muscles, equipment...") },
                 leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
+                trailingIcon = {
+                    if (query.isNotEmpty()) {
+                        IconButton(onClick = { query = "" }) {
+                            Icon(Icons.Default.Close, contentDescription = "Clear")
+                        }
+                    }
+                },
                 singleLine = true,
+                shape = RoundedCornerShape(14.dp),
                 modifier = Modifier.fillMaxWidth(),
             )
+
+            val phaseOptions = listOf<WorkoutPhase?>(null) + WorkoutPhase.entries
+            PureLiftSegmentedControl(
+                options = phaseOptions,
+                selected = phaseFilter,
+                label = { it?.shortLabel ?: "All" },
+                onSelect = { phaseFilter = it },
+                modifier = Modifier.fillMaxWidth(),
+            )
+
             LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 item {
-                    FilterChip(selected = phaseFilter == null, onClick = { phaseFilter = null }, label = { Text("All") })
-                }
-                items(WorkoutPhase.entries) { p ->
-                    FilterChip(selected = phaseFilter == p, onClick = { phaseFilter = p }, label = { Text(p.label) })
-                }
-            }
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                item {
-                    FilterChip(selected = muscleFilter == null, onClick = { muscleFilter = null }, label = { Text("Any Muscle") })
+                    SelectableChipPill(
+                        label = "Any Muscle",
+                        selected = muscleFilter == null,
+                        onClick = { muscleFilter = null },
+                    )
                 }
                 items(MuscleGroup.entries.take(18)) { m ->
-                    FilterChip(
+                    SelectableChipPill(
+                        label = m.label,
                         selected = muscleFilter == m,
                         onClick = { muscleFilter = if (muscleFilter == m) null else m },
-                        label = { Text(m.label) },
                     )
                 }
             }
-            LazyColumn(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
-                contentPadding = PaddingValues(bottom = 24.dp),
-            ) {
-                items(filtered, key = { it.id }) { ex ->
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(MaterialTheme.colorScheme.surfaceContainer)
-                            .clickable { onSelect(ex) }
-                            .padding(14.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(ex.name, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            Text(
-                                "${ex.primaryMuscle.label} • ${ex.equipment.label}" +
-                                    if (ex.sideMode == SideMode.PER_SIDE) " • L/R" else "",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                        if (ex.defaultPhase != WorkoutPhase.MAIN) {
-                            PhaseBadge(ex.defaultPhase)
-                        }
-                        if (ex.isFavorite) {
-                            Spacer(Modifier.width(6.dp))
-                            Icon(Icons.Default.Star, contentDescription = null, tint = PureLiftColors.Amber, modifier = Modifier.size(16.dp))
+
+            if (filtered.isEmpty()) {
+                Box(
+                    modifier = Modifier.weight(1f).fillMaxWidth(),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        "No exercises match \"$query\".\nTry clearing filters or create a custom exercise from the Library.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        textAlign = TextAlign.Center,
+                    )
+                }
+            } else {
+                LazyColumn(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    contentPadding = PaddingValues(bottom = 24.dp),
+                ) {
+                    items(filtered, key = { it.id }) { ex ->
+                        PureLiftCard(
+                            onClick = { onSelect(ex) },
+                            cornerRadius = 12.dp,
+                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(10.dp)
+                                        .clip(CircleShape)
+                                        .background(phaseAccent(ex.defaultPhase)),
+                                )
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        ex.name,
+                                        style = MaterialTheme.typography.titleSmall,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                    Text(
+                                        "${ex.primaryMuscle.label} · ${ex.equipment.label}" +
+                                            if (ex.sideMode == SideMode.PER_SIDE) " · L/R" else "",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                                if (ex.defaultPhase != WorkoutPhase.MAIN) {
+                                    PhaseBadge(ex.defaultPhase)
+                                }
+                                if (ex.isFavorite) {
+                                    Icon(
+                                        Icons.Default.Star,
+                                        contentDescription = null,
+                                        tint = PureLiftColors.Amber,
+                                        modifier = Modifier.size(16.dp),
+                                    )
+                                }
+                                Icon(
+                                    Icons.Default.AddCircleOutline,
+                                    contentDescription = "Add",
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(20.dp),
+                                )
+                            }
                         }
                     }
                 }
@@ -416,43 +808,114 @@ fun ExercisePickerSheet(
 }
 
 @Composable
+fun SelectableChipPill(
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val shape = RoundedCornerShape(999.dp)
+    val bg = if (selected) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainer
+    val fg = if (selected) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurfaceVariant
+    val border = if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.55f) else MaterialTheme.colorScheme.outlineVariant
+
+    Box(
+        modifier = modifier
+            .height(34.dp)
+            .clip(shape)
+            .background(bg)
+            .border(1.dp, border, shape)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 12.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelMedium,
+            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+            color = fg,
+            maxLines = 1,
+        )
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
 fun MobilityPresetPickerDialog(
     presets: List<MobilityPresetWithItems>,
     phase: WorkoutPhase,
     onSelect: (MobilityPresetWithItems) -> Unit,
     onDismiss: () -> Unit,
 ) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val matching = remember(presets, phase) { presets.filter { it.preset.phase == phase } }
-    AlertDialog(
+    val accent = phaseAccent(phase)
+
+    ModalBottomSheet(
         onDismissRequest = onDismiss,
-        title = { Text("Attach ${phase.label} Preset") },
-        text = {
+        sheetState = sheetState,
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .navigationBarsPadding()
+                .padding(horizontal = 20.dp)
+                .padding(bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("Attach ${phase.label} Preset", style = MaterialTheme.typography.titleLarge)
+                PhaseBadge(phase)
+            }
             if (matching.isEmpty()) {
-                Text("No saved ${phase.label.lowercase()} presets yet.")
+                Text(
+                    "No saved ${phase.label.lowercase()} presets yet.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             } else {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    matching.forEach { preset ->
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(10.dp))
-                                .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(10.dp))
-                                .clickable { onSelect(preset) }
-                                .padding(12.dp),
+                matching.forEach { preset ->
+                    PureLiftCard(
+                        onClick = { onSelect(preset) },
+                        cornerRadius = 14.dp,
+                        contentPadding = PaddingValues(14.dp),
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
                         ) {
-                            Text(preset.preset.name, fontWeight = FontWeight.SemiBold)
                             Text(
-                                "${preset.items.size} drills • ${preset.preset.description}",
+                                preset.preset.name,
+                                style = MaterialTheme.typography.titleSmall,
+                                modifier = Modifier.weight(1f),
+                            )
+                            PureLiftPillBadge(
+                                text = "${preset.items.size} drills",
+                                color = accent,
+                                containerColor = phaseContainer(phase),
+                            )
+                        }
+                        if (preset.preset.description.isNotBlank()) {
+                            Spacer(Modifier.height(4.dp))
+                            Text(
+                                preset.preset.description,
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
+                        Spacer(Modifier.height(6.dp))
+                        Text(
+                            preset.items.joinToString(" · ") { it.exercise.name },
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
                     }
                 }
             }
-        },
-        confirmButton = {
-            TextButton(onClick = onDismiss) { Text("Close") }
-        },
-    )
+        }
+    }
 }

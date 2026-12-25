@@ -14,8 +14,8 @@ android {
         applicationId = "com.purelift"
         minSdk = 29
         targetSdk = 35
-        versionCode = 2
-        versionName = "1.0.1"
+        versionCode = 3
+        versionName = "1.1.0"
         val sentryDsn = ((findProperty("SENTRY_DSN") as String?) ?: System.getenv("SENTRY_DSN") ?: "").replace("\"", "")
         buildConfigField("String", "SENTRY_DSN", "\"$sentryDsn\"")
     }
@@ -66,6 +66,7 @@ dependencies {
     implementation(project(":core:backup"))
 
     implementation(libs.androidx.core.ktx)
+    implementation(libs.androidx.core.splashscreen)
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.fragment.ktx)
     implementation(libs.androidx.lifecycle.runtime.ktx)
