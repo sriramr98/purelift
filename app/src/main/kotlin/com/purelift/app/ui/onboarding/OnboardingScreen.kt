@@ -9,7 +9,6 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -24,15 +23,14 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.health.connect.client.PermissionController
-import androidx.compose.ui.platform.LocalContext
 import com.purelift.app.AppContainer
-import com.purelift.app.ui.components.PureLiftCard
-import com.purelift.app.ui.components.PureLiftPillBadge
-import com.purelift.app.ui.components.PureLiftSegmentedControl
+import com.purelift.app.ui.components.*
 import com.purelift.app.ui.theme.PureLiftColors
 import com.purelift.core.domain.HevyCsvImporter
 import com.purelift.core.health.HealthConnectAvailability
@@ -61,16 +59,10 @@ fun OnboardingScreen(
     var hcGranted by remember { mutableStateOf(false) }
     var importStatus by remember { mutableStateOf<String?>(null) }
 
-    LaunchedEffect(Unit) {
-        hcGranted = container.healthConnect.hasAllPermissions()
-    }
+    LaunchedEffect(Unit) { hcGranted = container.healthConnect.hasAllPermissions() }
 
-    val hcPermissionLauncher = rememberLauncherForActivityResult(
-        PermissionController.createRequestPermissionResultContract(),
-    ) {
-        scope.launch {
-            hcGranted = container.healthConnect.hasAllPermissions()
-        }
+    val hcPermissionLauncher = rememberLauncherForActivityResult(PermissionController.createRequestPermissionResultContract()) {
+        scope.launch { hcGranted = container.healthConnect.hasAllPermissions() }
     }
 
     val importHevyLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
@@ -82,7 +74,7 @@ fun OnboardingScreen(
                 val catalog = container.exerciseRepo.getAll()
                 val result = HevyCsvImporter.importCsv(text, catalog)
                 container.workoutRepo.importWorkouts(result.workouts, result.newCustomExercises)
-                importStatus = "Imported ${result.workouts.size} workouts from Hevy CSV"
+                importStatus = "Imported ${result.workouts.size} workouts"
             }
         }
     }
@@ -98,11 +90,10 @@ fun OnboardingScreen(
                     effortMetric = effortMetric,
                     weeklyWorkoutGoal = weeklyGoal,
                     hasCompletedOnboarding = true,
+                    swissThemeApplied = true,
                 )
             }
-            if (!skipStarters && installStarterPpl) {
-                runCatching { installStarterPplRoutines(container) }
-            }
+            if (!skipStarters && installStarterPpl) runCatching { installStarterPplRoutines(container) }
             onFinish()
         }
     }
@@ -113,331 +104,127 @@ fun OnboardingScreen(
             .background(MaterialTheme.colorScheme.background)
             .statusBarsPadding()
             .navigationBarsPadding()
-            .padding(horizontal = 20.dp),
+            .padding(horizontal = 24.dp),
     ) {
-        // Top bar with Back / Progress Dots / Skip
         Row(
             modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
             Box(modifier = Modifier.width(64.dp)) {
-                if (step > 0) {
-                    IconButton(onClick = { step -= 1 }) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
-                    }
-                }
+                if (step > 0) IconButton(onClick = { step -= 1 }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back") }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 repeat(3) { idx ->
                     Box(
                         modifier = Modifier
-                            .height(6.dp)
-                            .width(if (idx == step) 26.dp else 8.dp)
+                            .height(4.dp)
+                            .width(if (idx == step) 28.dp else 10.dp)
                             .clip(CircleShape)
-                            .background(
-                                if (idx == step) MaterialTheme.colorScheme.primary
-                                else MaterialTheme.colorScheme.surfaceContainerHighest,
-                            ),
+                            .background(if (idx == step) PureLiftColors.Vermilion else MaterialTheme.colorScheme.outlineVariant),
                     )
                 }
             }
             Box(modifier = Modifier.width(64.dp), contentAlignment = Alignment.CenterEnd) {
                 TextButton(onClick = { completeOnboarding(skipStarters = true) }) {
-                    Text("Skip", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("Skip", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
         }
 
-        // Scrollable step content
-        AnimatedContent(
-            targetState = step,
-            transitionSpec = { fadeIn() togetherWith fadeOut() },
-            modifier = Modifier.weight(1f),
-            label = "onboardingStep",
-        ) { currentStep ->
+        AnimatedContent(targetState = step, transitionSpec = { fadeIn() togetherWith fadeOut() }, modifier = Modifier.weight(1f), label = "onboard") { current ->
             Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .verticalScroll(rememberScrollState())
-                    .padding(vertical = 12.dp),
-                verticalArrangement = Arrangement.spacedBy(18.dp),
+                modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(vertical = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(20.dp),
             ) {
-                when (currentStep) {
+                when (current) {
                     0 -> {
-                        Box(
-                            modifier = Modifier
-                                .size(60.dp)
-                                .clip(RoundedCornerShape(18.dp))
-                                .background(PureLiftColors.ElectricBlueDim)
-                                .border(1.dp, PureLiftColors.ElectricBlue.copy(alpha = 0.45f), RoundedCornerShape(18.dp)),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Icon(
-                                Icons.Default.FitnessCenter,
-                                contentDescription = null,
-                                tint = PureLiftColors.ElectricBlue,
-                                modifier = Modifier.size(30.dp),
-                            )
-                        }
-                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Text(
-                                "Pure training.\nZero noise.",
-                                style = MaterialTheme.typography.headlineMedium,
-                                color = MaterialTheme.colorScheme.onBackground,
-                            )
-                            Text(
-                                "Track Warm-up, Main, and Cool-down phases offline on phone & Wear OS watch, with optional Health Connect sync. No feeds, no ads, no accounts.",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            PureLiftPillBadge("Warm-up", PureLiftColors.WarmupOrange, PureLiftColors.WarmupOrangeDim)
-                            PureLiftPillBadge("Main", PureLiftColors.ElectricBlue, PureLiftColors.ElectricBlueDim)
-                            PureLiftPillBadge("Cool-down", PureLiftColors.CooldownViolet, PureLiftColors.CooldownVioletDim)
-                        }
-
-                        PureLiftCard {
-                            Text("Default Units", style = MaterialTheme.typography.titleSmall)
-                            Spacer(Modifier.height(4.dp))
-                            Text(
-                                "Weights & body measurements default to your pick. You can still override kg/lb per exercise.",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
+                        Text("01 · PURELIFT", style = MaterialTheme.typography.labelSmall, color = PureLiftColors.Vermilion, fontWeight = FontWeight.Bold)
+                        Text("Pure training.\nZero noise.", style = MaterialTheme.typography.displaySmall)
+                        Text(
+                            "Structured Warm-up, Main, and Cool-down phases built for fast offline logging on phone and Wear OS.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        MonolithHeroCard(cornerRadius = 20.dp, contentPadding = PaddingValues(18.dp)) {
+                            Text("DEFAULT UNITS", style = MaterialTheme.typography.labelSmall, color = PureLiftColors.MonolithMuted)
                             Spacer(Modifier.height(10.dp))
-                            PureLiftSegmentedControl(
-                                options = WeightUnit.entries,
-                                selected = unit,
-                                label = { if (it == WeightUnit.KG) "kg / cm" else "lb / in" },
-                                onSelect = { unit = it },
-                                modifier = Modifier.fillMaxWidth(),
-                            )
-                        }
-
-                        PureLiftCard {
-                            Text("Effort Column", style = MaterialTheme.typography.titleSmall)
-                            Spacer(Modifier.height(4.dp))
-                            Text(
-                                "Optionally track RPE (perceived effort) or RIR (reps in reserve) on Main working sets.",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
+                            PureLiftSegmentedControl(WeightUnit.entries, unit, { if (it == WeightUnit.KG) "kg / cm" else "lb / in" }, { unit = it }, Modifier.fillMaxWidth())
+                            Spacer(Modifier.height(16.dp))
+                            Text("EFFORT COLUMN", style = MaterialTheme.typography.labelSmall, color = PureLiftColors.MonolithMuted)
                             Spacer(Modifier.height(10.dp))
-                            PureLiftSegmentedControl(
-                                options = EffortMetric.entries,
-                                selected = effortMetric,
-                                label = { it.label },
-                                onSelect = { effortMetric = it },
-                                modifier = Modifier.fillMaxWidth(),
-                            )
+                            PureLiftSegmentedControl(EffortMetric.entries, effortMetric, { it.label }, { effortMetric = it }, Modifier.fillMaxWidth())
                         }
                     }
-
                     1 -> {
-                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Text(
-                                "Set your rhythm",
-                                style = MaterialTheme.typography.headlineMedium,
-                            )
-                            Text(
-                                "Pick a realistic weekly goal and start immediately with structured Push / Pull / Legs templates.",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-
+                        Text("02 · RHYTHM", style = MaterialTheme.typography.labelSmall, color = PureLiftColors.Vermilion, fontWeight = FontWeight.Bold)
+                        Text("Set your\nweekly pace.", style = MaterialTheme.typography.displaySmall)
                         PureLiftCard {
-                            Text("Weekly Workout Goal", style = MaterialTheme.typography.titleSmall)
-                            Spacer(Modifier.height(14.dp))
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                            ) {
-                                IconButton(
-                                    onClick = { weeklyGoal = (weeklyGoal - 1).coerceAtLeast(2) },
-                                    modifier = Modifier
-                                        .size(46.dp)
-                                        .clip(RoundedCornerShape(12.dp))
-                                        .background(MaterialTheme.colorScheme.surfaceContainerHigh),
-                                ) {
-                                    Icon(Icons.Default.Remove, contentDescription = "Decrease")
-                                }
+                            Text("WEEKLY WORKOUT GOAL", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, fontWeight = FontWeight.Bold)
+                            Spacer(Modifier.height(16.dp))
+                            Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                                PureLiftIconCircleButton(Icons.Default.Remove, "Decrease", size = 46.dp, onClick = { weeklyGoal = (weeklyGoal - 1).coerceAtLeast(2) })
                                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                    Text(
-                                        "$weeklyGoal",
-                                        style = MaterialTheme.typography.headlineMedium,
-                                        color = MaterialTheme.colorScheme.primary,
-                                    )
-                                    Text(
-                                        "workouts / week",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    )
+                                    Text("$weeklyGoal", style = MaterialTheme.typography.displaySmall, color = PureLiftColors.Vermilion)
+                                    Text("DAYS / WEEK", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 }
-                                IconButton(
-                                    onClick = { weeklyGoal = (weeklyGoal + 1).coerceAtMost(7) },
-                                    modifier = Modifier
-                                        .size(46.dp)
-                                        .clip(RoundedCornerShape(12.dp))
-                                        .background(MaterialTheme.colorScheme.surfaceContainerHigh),
-                                ) {
-                                    Icon(Icons.Default.Add, contentDescription = "Increase")
-                                }
+                                PureLiftIconCircleButton(Icons.Default.Add, "Increase", size = 46.dp, onClick = { weeklyGoal = (weeklyGoal + 1).coerceAtMost(7) })
                             }
                         }
-
                         PureLiftCard(
                             onClick = { installStarterPpl = !installStarterPpl },
-                            borderColor = if (installStarterPpl) MaterialTheme.colorScheme.primary.copy(alpha = 0.7f) else MaterialTheme.colorScheme.outlineVariant,
-                            containerColor = if (installStarterPpl) MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.35f) else MaterialTheme.colorScheme.surfaceContainer,
+                            borderColor = if (installStarterPpl) PureLiftColors.InkBlack else MaterialTheme.colorScheme.outlineVariant,
                         ) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(42.dp)
-                                        .clip(RoundedCornerShape(12.dp))
-                                        .background(PureLiftColors.ElectricBlueDim),
-                                    contentAlignment = Alignment.Center,
-                                ) {
-                                    Icon(Icons.Default.AutoAwesome, contentDescription = null, tint = PureLiftColors.ElectricBlue)
+                            Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    Text("Starter Push / Pull / Legs", style = MaterialTheme.typography.titleMedium)
+                                    Text("Pre-loads 3 routines with tailored Warm-up & Cool-down phases.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 }
-                                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                    Text("Starter Push / Pull / Legs", style = MaterialTheme.typography.titleSmall)
-                                    Text(
-                                        "Creates 3 balanced routines with muscle-matched Warm-up & Cool-down drills ready to launch.",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    )
-                                }
-                                Checkbox(
-                                    checked = installStarterPpl,
-                                    onCheckedChange = { installStarterPpl = it },
-                                )
+                                SwissSwitch(checked = installStarterPpl, onCheckedChange = { installStarterPpl = it })
                             }
                         }
                     }
-
                     else -> {
-                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Text(
-                                "Connect your data",
-                                style = MaterialTheme.typography.headlineMedium,
-                            )
-                            Text(
-                                "Everything works fully offline. Optionally connect Health Connect or bring over your existing Hevy workout history.",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-
+                        Text("03 · CONNECT", style = MaterialTheme.typography.labelSmall, color = PureLiftColors.Vermilion, fontWeight = FontWeight.Bold)
+                        Text("Bring your\ntraining data.", style = MaterialTheme.typography.displaySmall)
                         if (hcStatus == HealthConnectAvailability.AVAILABLE) {
                             PureLiftCard {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                                ) {
-                                    Icon(
-                                        Icons.Default.Favorite,
-                                        contentDescription = null,
-                                        tint = if (hcGranted) PureLiftColors.Emerald else PureLiftColors.DangerRed,
-                                    )
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Text("Android Health Connect", style = MaterialTheme.typography.titleSmall)
-                                        Text(
-                                            if (hcGranted) "Connected & ready to sync" else "Share workouts, HR, calories & bodyweight",
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = if (hcGranted) PureLiftColors.Emerald else MaterialTheme.colorScheme.onSurfaceVariant,
-                                        )
-                                    }
-                                    if (hcGranted) {
-                                        PureLiftPillBadge("Active", PureLiftColors.Emerald, PureLiftColors.EmeraldDim)
-                                    }
-                                }
+                                Text("Android Health Connect", style = MaterialTheme.typography.titleMedium)
+                                Spacer(Modifier.height(4.dp))
+                                Text(if (hcGranted) "Connected & ready to sync" else "Optionally sync workouts, HR & bodyweight.", style = MaterialTheme.typography.bodySmall, color = if (hcGranted) PureLiftColors.Emerald else MaterialTheme.colorScheme.onSurfaceVariant)
                                 if (!hcGranted) {
                                     Spacer(Modifier.height(12.dp))
-                                    OutlinedButton(
-                                        onClick = { hcPermissionLauncher.launch(HealthConnectPermissions.allPermissions) },
-                                        modifier = Modifier.fillMaxWidth().height(44.dp),
-                                        shape = RoundedCornerShape(12.dp),
-                                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-                                    ) {
-                                        Text("Connect Health Connect", color = MaterialTheme.colorScheme.onSurface)
+                                    OutlinedButton(onClick = { hcPermissionLauncher.launch(HealthConnectPermissions.allPermissions) }, modifier = Modifier.fillMaxWidth().height(44.dp), shape = RoundedCornerShape(999.dp)) {
+                                        Text("Connect Health Connect", color = MaterialTheme.colorScheme.onBackground)
                                     }
                                 }
                             }
                         }
-
                         PureLiftCard {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                            ) {
-                                Icon(Icons.Default.UploadFile, contentDescription = null, tint = PureLiftColors.ElectricBlue)
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text("Switching from Hevy?", style = MaterialTheme.typography.titleSmall)
-                                    Text(
-                                        importStatus ?: "Import your exported workouts.csv anytime.",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = if (importStatus != null) PureLiftColors.Emerald else MaterialTheme.colorScheme.onSurfaceVariant,
-                                    )
-                                }
-                            }
+                            Text("Switching from Hevy?", style = MaterialTheme.typography.titleMedium)
+                            Spacer(Modifier.height(4.dp))
+                            Text(importStatus ?: "Import your exported workouts.csv anytime.", style = MaterialTheme.typography.bodySmall, color = if (importStatus != null) PureLiftColors.Emerald else MaterialTheme.colorScheme.onSurfaceVariant)
                             Spacer(Modifier.height(12.dp))
-                            OutlinedButton(
-                                onClick = { importHevyLauncher.launch(arrayOf("text/*", "application/csv", "*/*")) },
-                                modifier = Modifier.fillMaxWidth().height(44.dp),
-                                shape = RoundedCornerShape(12.dp),
-                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-                            ) {
-                                Text("Import Hevy CSV", color = MaterialTheme.colorScheme.onSurface)
+                            OutlinedButton(onClick = { importHevyLauncher.launch(arrayOf("text/*", "application/csv", "*/*")) }, modifier = Modifier.fillMaxWidth().height(44.dp), shape = RoundedCornerShape(999.dp), border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)) {
+                                Text("Import Hevy CSV", color = MaterialTheme.colorScheme.onBackground)
                             }
                         }
-
-                        Text(
-                            "You can update any of these choices later in Settings.",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            textAlign = TextAlign.Center,
-                            modifier = Modifier.fillMaxWidth(),
-                        )
+                        Text("Everything stays local and offline by default.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
                     }
                 }
             }
         }
 
-        // Bottom CTA
-        Box(modifier = Modifier.fillMaxWidth().padding(bottom = 16.dp, top = 8.dp)) {
+        Box(modifier = Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 18.dp)) {
             Button(
-                onClick = {
-                    if (step < 2) step += 1 else completeOnboarding()
-                },
+                onClick = { if (step < 2) step += 1 else completeOnboarding() },
                 enabled = !isFinishing,
                 modifier = Modifier.fillMaxWidth().height(54.dp),
-                shape = RoundedCornerShape(14.dp),
+                shape = RoundedCornerShape(999.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = PureLiftColors.Vermilion, contentColor = Color.White),
             ) {
-                if (isFinishing) {
-                    CircularProgressIndicator(
-                        modifier = Modifier.size(20.dp),
-                        strokeWidth = 2.dp,
-                        color = MaterialTheme.colorScheme.onPrimary,
-                    )
-                } else {
-                    Text(
-                        if (step < 2) "Continue" else "Start Training",
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.Bold,
-                    )
-                }
+                if (isFinishing) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp, color = Color.White)
+                else Text(if (step < 2) "Continue" else "Start Training", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
             }
         }
     }

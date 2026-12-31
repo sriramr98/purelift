@@ -5,7 +5,6 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -14,9 +13,8 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.purelift.app.AppContainer
 import com.purelift.app.ui.components.*
@@ -51,45 +49,29 @@ fun ExerciseLibraryScreen(
         containerColor = MaterialTheme.colorScheme.background,
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         topBar = {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(MaterialTheme.colorScheme.background)
-                    .statusBarsPadding(),
-            ) {
+            Column(modifier = Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.background).statusBarsPadding()) {
                 TopAppBar(
-                    title = { Text("Exercise Library (${exercises.size})") },
+                    title = { Text("Library · ${exercises.size}", style = MaterialTheme.typography.titleLarge) },
                     colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background),
                     windowInsets = WindowInsets(0, 0, 0, 0),
                     navigationIcon = {
-                        IconButton(onClick = onBack) {
-                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
-                        }
+                        IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back") }
                     },
                     actions = {
-                        FilledTonalButton(
+                        Button(
                             onClick = { showCreateSheet = true },
-                            shape = RoundedCornerShape(10.dp),
-                            modifier = Modifier.padding(end = 10.dp).height(36.dp),
-                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
-                        ) {
-                            Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(16.dp))
-                            Spacer(Modifier.width(4.dp))
-                            Text("Custom", style = MaterialTheme.typography.labelLarge)
-                        }
+                            shape = RoundedCornerShape(999.dp),
+                            colors = ButtonDefaults.buttonColors(containerColor = PureLiftColors.Vermilion, contentColor = Color.White),
+                            modifier = Modifier.padding(end = 12.dp).height(34.dp),
+                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 0.dp),
+                        ) { Text("+ Custom", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold) }
                     },
                 )
-                HorizontalDivider(thickness = 1.dp, color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
+                HorizontalDivider(thickness = 1.dp, color = MaterialTheme.colorScheme.outlineVariant)
             }
         },
     ) { innerPadding ->
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(innerPadding)
-                .padding(horizontal = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
+        Column(modifier = Modifier.fillMaxSize().padding(innerPadding).padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Spacer(Modifier.height(4.dp))
             OutlinedTextField(
                 value = query,
@@ -97,72 +79,37 @@ fun ExerciseLibraryScreen(
                 placeholder = { Text("Search exercises, muscles, equipment…") },
                 leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
                 trailingIcon = {
-                    if (query.isNotEmpty()) {
-                        IconButton(onClick = { query = "" }) {
-                            Icon(Icons.Default.Close, contentDescription = "Clear")
-                        }
-                    }
+                    if (query.isNotEmpty()) IconButton(onClick = { query = "" }) { Icon(Icons.Default.Close, contentDescription = "Clear") }
                 },
                 singleLine = true,
-                shape = RoundedCornerShape(14.dp),
+                shape = RoundedCornerShape(12.dp),
                 modifier = Modifier.fillMaxWidth(),
             )
-            val phaseOptions = listOf<WorkoutPhase?>(null) + WorkoutPhase.entries
             PureLiftSegmentedControl(
-                options = phaseOptions,
+                options = listOf<WorkoutPhase?>(null) + WorkoutPhase.entries,
                 selected = phaseFilter,
                 label = { it?.shortLabel ?: "All" },
                 onSelect = { phaseFilter = it },
                 modifier = Modifier.fillMaxWidth(),
             )
-            LazyColumn(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-                contentPadding = PaddingValues(bottom = 32.dp),
-            ) {
+            LazyColumn(modifier = Modifier.weight(1f), contentPadding = PaddingValues(bottom = 32.dp)) {
                 items(filtered, key = { it.id }) { ex ->
-                    PureLiftCard(
+                    EditorialHairlineRow(
+                        indexLabel = ex.defaultPhase.shortLabel.uppercase(),
+                        title = ex.name,
+                        subtitle = "${ex.primaryMuscle.label} · ${ex.equipment.label}" + if (ex.isCustom) " · Custom" else "",
                         onClick = { onOpenChart(ex.id) },
-                        cornerRadius = 12.dp,
-                        contentPadding = PaddingValues(start = 14.dp, end = 6.dp, top = 10.dp, bottom = 10.dp),
-                    ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(9.dp)
-                                    .clip(CircleShape)
-                                    .background(phaseAccent(ex.defaultPhase)),
-                            )
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    ex.name,
-                                    style = MaterialTheme.typography.titleSmall,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                                Text(
-                                    "${ex.primaryMuscle.label} · ${ex.equipment.label}" + if (ex.isCustom) " · Custom" else "",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                            }
-                            if (ex.defaultPhase != WorkoutPhase.MAIN) {
-                                PhaseBadge(ex.defaultPhase)
-                            }
-                            IconButton(onClick = { scope.launch { container.exerciseRepo.setFavorite(ex.id, !ex.isFavorite) } }) {
+                        trailing = {
+                            IconButton(onClick = { scope.launch { container.exerciseRepo.setFavorite(ex.id, !ex.isFavorite) } }, modifier = Modifier.size(32.dp)) {
                                 Icon(
                                     if (ex.isFavorite) Icons.Default.Star else Icons.Default.StarBorder,
                                     contentDescription = "Favorite",
-                                    tint = if (ex.isFavorite) PureLiftColors.Amber else MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.size(20.dp),
+                                    tint = if (ex.isFavorite) PureLiftColors.Vermilion else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(18.dp),
                                 )
                             }
-                        }
-                    }
+                        },
+                    )
                 }
             }
         }
@@ -176,64 +123,20 @@ fun ExerciseLibraryScreen(
         var phase by remember { mutableStateOf(WorkoutPhase.MAIN) }
         var sideMode by remember { mutableStateOf(SideMode.BILATERAL) }
 
-        ModalBottomSheet(
-            onDismissRequest = { showCreateSheet = false },
-            sheetState = sheetState,
-            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-        ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .navigationBarsPadding()
-                    .padding(horizontal = 20.dp)
-                    .padding(bottom = 24.dp),
-                verticalArrangement = Arrangement.spacedBy(14.dp),
-            ) {
-                Text("Create Custom Exercise", style = MaterialTheme.typography.titleLarge)
-                OutlinedTextField(
-                    value = name,
-                    onValueChange = { name = it },
-                    label = { Text("Exercise Name") },
-                    singleLine = true,
-                    shape = RoundedCornerShape(12.dp),
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text("Phase", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    PureLiftSegmentedControl(
-                        options = WorkoutPhase.entries,
-                        selected = phase,
-                        label = { it.label },
-                        onSelect = { phase = it },
-                        modifier = Modifier.fillMaxWidth(),
-                    )
+        ModalBottomSheet(onDismissRequest = { showCreateSheet = false }, sheetState = sheetState, containerColor = MaterialTheme.colorScheme.background) {
+            Column(modifier = Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 20.dp).padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                Text("Create Custom Exercise", style = MaterialTheme.typography.headlineSmall)
+                OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text("Exercise Name") }, singleLine = true, shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth())
+                PureLiftSegmentedControl(WorkoutPhase.entries, phase, { it.label }, { phase = it }, Modifier.fillMaxWidth())
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    items(MuscleGroup.entries.take(18)) { m -> SelectableChipPill(m.label, primary == m, { primary = m }) }
                 }
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text("Primary Muscle", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        items(MuscleGroup.entries.take(18)) { m ->
-                            SelectableChipPill(m.label, primary == m, { primary = m })
-                        }
-                    }
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    items(EquipmentType.entries.take(10)) { e -> SelectableChipPill(e.label, equipment == e, { equipment = e }) }
                 }
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text("Equipment", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        items(EquipmentType.entries.take(10)) { e ->
-                            SelectableChipPill(e.label, equipment == e, { equipment = e })
-                        }
-                    }
-                }
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                ) {
+                Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
                     Text("Track Per Side (L/R)", style = MaterialTheme.typography.bodyMedium)
-                    Switch(
-                        checked = sideMode == SideMode.PER_SIDE,
-                        onCheckedChange = { sideMode = if (it) SideMode.PER_SIDE else SideMode.BILATERAL },
-                    )
+                    SwissSwitch(checked = sideMode == SideMode.PER_SIDE, onCheckedChange = { sideMode = if (it) SideMode.PER_SIDE else SideMode.BILATERAL })
                 }
                 Button(
                     onClick = {
@@ -241,25 +144,15 @@ fun ExerciseLibraryScreen(
                         if (trimmed.isNotEmpty()) {
                             scope.launch {
                                 container.exerciseRepo.upsert(
-                                    Exercise(
-                                        id = "custom_${UUID.randomUUID()}",
-                                        name = trimmed,
-                                        hevyAliases = listOf(trimmed),
-                                        primaryMuscle = primary,
-                                        equipment = equipment,
-                                        category = if (phase == WorkoutPhase.MAIN) ExerciseCategory.WEIGHT_REPS else ExerciseCategory.DURATION,
-                                        defaultPhase = phase,
-                                        sideMode = sideMode,
-                                        isCustom = true,
-                                        createdAtEpochMs = System.currentTimeMillis(),
-                                    ),
+                                    Exercise("custom_${UUID.randomUUID()}", trimmed, listOf(trimmed), primary, equipment = equipment, category = if (phase == WorkoutPhase.MAIN) ExerciseCategory.WEIGHT_REPS else ExerciseCategory.DURATION, defaultPhase = phase, sideMode = sideMode, isCustom = true, createdAtEpochMs = System.currentTimeMillis()),
                                 )
                             }
                             showCreateSheet = false
                         }
                     },
                     modifier = Modifier.fillMaxWidth().height(48.dp),
-                    shape = RoundedCornerShape(12.dp),
+                    shape = RoundedCornerShape(999.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = PureLiftColors.Vermilion, contentColor = Color.White),
                 ) { Text("Create Exercise", fontWeight = FontWeight.Bold) }
             }
         }

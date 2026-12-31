@@ -14,7 +14,9 @@ import androidx.compose.ui.graphics.*
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.purelift.app.ui.theme.PureLiftColors
 import kotlin.math.roundToInt
 
 data class ChartPoint(
@@ -23,15 +25,18 @@ data class ChartPoint(
 )
 
 /**
- * Smooth interactive cubic-Bezier area chart with dashed horizontal gridlines,
- * Y-axis numeric labels, vertical gradient fill, and touch/drag scrub tooltip.
+ * Minimalist Swiss Editorial spline chart with crisp stroke, optional whisper-soft fill,
+ * monospace axis readouts, and vermilion interactive scrub dot.
  */
 @Composable
 fun InteractiveTrendChart(
     points: List<ChartPoint>,
     unitSuffix: String,
-    accentColor: Color,
+    accentColor: Color = MaterialTheme.colorScheme.onBackground,
     modifier: Modifier = Modifier,
+    chartHeight: Dp = 152.dp,
+    showYAxis: Boolean = true,
+    showFill: Boolean = false,
     formatValue: (Float) -> String = { if (it >= 100f) String.format("%.0f", it) else String.format("%.1f", it) },
 ) {
     var selectedIdx by remember(points) { mutableStateOf<Int?>(null) }
@@ -60,33 +65,34 @@ fun InteractiveTrendChart(
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
                 Text(
-                    text = activePoint.label,
+                    text = activePoint.label.uppercase(),
                     style = MaterialTheme.typography.labelSmall,
                     color = labelColor,
                 )
-                PureLiftPillBadge(
-                    text = "${formatValue(activePoint.value)} $unitSuffix",
-                    color = accentColor,
-                    containerColor = accentColor.copy(alpha = 0.14f),
+                Text(
+                    text = "${formatValue(activePoint.value)} ${unitSuffix.uppercase()}",
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = if (selectedIdx != null) PureLiftColors.Vermilion else accentColor,
                 )
             }
         }
 
         Row(
-            modifier = Modifier.fillMaxWidth().height(172.dp),
+            modifier = Modifier.fillMaxWidth().height(chartHeight),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            // Left Y-axis numeric labels
-            Column(
-                modifier = Modifier.width(46.dp).fillMaxHeight().padding(vertical = 4.dp),
-                verticalArrangement = Arrangement.SpaceBetween,
-            ) {
-                Text(formatValue(maxV), style = MaterialTheme.typography.labelSmall, color = labelColor, maxLines = 1)
-                Text(formatValue(midV), style = MaterialTheme.typography.labelSmall, color = labelColor, maxLines = 1)
-                Text(formatValue(minV), style = MaterialTheme.typography.labelSmall, color = labelColor, maxLines = 1)
+            if (showYAxis) {
+                Column(
+                    modifier = Modifier.width(44.dp).fillMaxHeight().padding(vertical = 4.dp),
+                    verticalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Text(formatValue(maxV), style = MaterialTheme.typography.labelSmall, color = labelColor, maxLines = 1)
+                    Text(formatValue(midV), style = MaterialTheme.typography.labelSmall, color = labelColor, maxLines = 1)
+                    Text(formatValue(minV), style = MaterialTheme.typography.labelSmall, color = labelColor, maxLines = 1)
+                }
+                Spacer(Modifier.width(4.dp))
             }
-
-            Spacer(Modifier.width(4.dp))
 
             Canvas(
                 modifier = Modifier
@@ -120,21 +126,23 @@ fun InteractiveTrendChart(
             ) {
                 val w = size.width
                 val h = size.height
-                val topPad = 10.dp.toPx()
-                val bottomPad = 10.dp.toPx()
+                val topPad = 8.dp.toPx()
+                val bottomPad = 8.dp.toPx()
                 val chartH = (h - topPad - bottomPad).coerceAtLeast(1f)
-                val dashEffect = PathEffect.dashPathEffect(floatArrayOf(8f, 8f), 0f)
 
-                // 3 dashed horizontal gridlines
-                listOf(0f, 0.5f, 1f).forEach { f ->
-                    val gy = topPad + chartH * f
-                    drawLine(
-                        color = gridColor,
-                        start = Offset(0f, gy),
-                        end = Offset(w, gy),
-                        strokeWidth = 1.dp.toPx(),
-                        pathEffect = dashEffect,
-                    )
+                // Hairline baseline rule
+                drawLine(
+                    color = gridColor,
+                    start = Offset(0f, topPad + chartH),
+                    end = Offset(w, topPad + chartH),
+                    strokeWidth = 1.dp.toPx(),
+                )
+                if (showYAxis) {
+                    val dashEffect = PathEffect.dashPathEffect(floatArrayOf(6f, 6f), 0f)
+                    listOf(0f, 0.5f).forEach { f ->
+                        val gy = topPad + chartH * f
+                        drawLine(gridColor, Offset(0f, gy), Offset(w, gy), strokeWidth = 1.dp.toPx(), pathEffect = dashEffect)
+                    }
                 }
 
                 val coords = points.mapIndexed { idx, p ->
@@ -154,70 +162,61 @@ fun InteractiveTrendChart(
                             cubicTo(cx, p0.y, cx, p1.y, p1.x, p1.y)
                         }
                     }
-                    val fillPath = Path().apply {
-                        addPath(linePath)
-                        lineTo(coords.last().x, topPad + chartH)
-                        lineTo(coords.first().x, topPad + chartH)
-                        close()
+                    if (showFill) {
+                        val fillPath = Path().apply {
+                            addPath(linePath)
+                            lineTo(coords.last().x, topPad + chartH)
+                            lineTo(coords.first().x, topPad + chartH)
+                            close()
+                        }
+                        drawPath(
+                            path = fillPath,
+                            brush = Brush.verticalGradient(
+                                listOf(accentColor.copy(alpha = 0.14f), Color.Transparent),
+                                startY = topPad,
+                                endY = topPad + chartH,
+                            ),
+                        )
                     }
-                    drawPath(
-                        path = fillPath,
-                        brush = Brush.verticalGradient(
-                            colors = listOf(accentColor.copy(alpha = 0.28f), Color.Transparent),
-                            startY = topPad,
-                            endY = topPad + chartH,
-                        ),
-                    )
                     drawPath(
                         path = linePath,
                         color = accentColor,
-                        style = Stroke(width = 2.6.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round),
+                        style = Stroke(width = 2.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round),
                     )
                 }
 
-                // Vertical indicator line for scrubbed point
                 selectedIdx?.let { idx ->
                     coords.getOrNull(idx)?.let { pt ->
                         drawLine(
-                            color = accentColor.copy(alpha = 0.5f),
+                            color = PureLiftColors.Vermilion.copy(alpha = 0.45f),
                             start = Offset(pt.x, topPad),
                             end = Offset(pt.x, topPad + chartH),
-                            strokeWidth = 1.5.dp.toPx(),
-                            pathEffect = dashEffect,
+                            strokeWidth = 1.dp.toPx(),
                         )
                     }
                 }
 
-                // Draw dots (highlight active point)
-                val showAllDots = coords.size <= 16
-                coords.forEachIndexed { idx, pt ->
-                    val isCurrent = idx == activeIdx
-                    if (showAllDots || isCurrent) {
-                        if (isCurrent) {
-                            drawCircle(color = accentColor.copy(alpha = 0.24f), radius = 10.dp.toPx(), center = pt)
-                            drawCircle(color = surfaceBg, radius = 6.dp.toPx(), center = pt)
-                            drawCircle(color = accentColor, radius = 4.2.dp.toPx(), center = pt)
-                        } else {
-                            drawCircle(color = accentColor, radius = 3.dp.toPx(), center = pt)
-                        }
-                    }
+                val pt = coords.getOrNull(activeIdx)
+                if (pt != null) {
+                    val dotColor = if (selectedIdx != null) PureLiftColors.Vermilion else accentColor
+                    drawCircle(color = surfaceBg, radius = 5.5.dp.toPx(), center = pt)
+                    drawCircle(color = dotColor, radius = 3.6.dp.toPx(), center = pt)
                 }
             }
         }
 
         if (points.size >= 2) {
             Row(
-                modifier = Modifier.fillMaxWidth().padding(start = 50.dp),
+                modifier = Modifier.fillMaxWidth().padding(start = if (showYAxis) 48.dp else 0.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
-                Text(points.first().label, style = MaterialTheme.typography.labelSmall, color = labelColor)
+                Text(points.first().label.uppercase(), style = MaterialTheme.typography.labelSmall, color = labelColor)
                 Text(
-                    if (selectedIdx == null) "Drag to scrub" else "${activeIdx + 1} / ${points.size}",
+                    if (selectedIdx == null) "DRAG TO SCRUB" else "${activeIdx + 1} / ${points.size}",
                     style = MaterialTheme.typography.labelSmall,
-                    fontWeight = FontWeight.Medium,
                     color = labelColor.copy(alpha = 0.7f),
                 )
-                Text(points.last().label, style = MaterialTheme.typography.labelSmall, color = labelColor)
+                Text(points.last().label.uppercase(), style = MaterialTheme.typography.labelSmall, color = labelColor)
             }
         }
     }

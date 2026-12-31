@@ -5,70 +5,173 @@ import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
+import com.purelift.app.R
+
+val SpaceGroteskFamily = FontFamily(
+    Font(R.font.space_grotesk_regular, FontWeight.Normal),
+    Font(R.font.space_grotesk_medium, FontWeight.Medium),
+    Font(R.font.space_grotesk_medium, FontWeight.SemiBold),
+    Font(R.font.space_grotesk_bold, FontWeight.Bold),
+)
+
+val InterFamily = FontFamily(
+    Font(R.font.inter_regular, FontWeight.Normal),
+    Font(R.font.inter_medium, FontWeight.Medium),
+    Font(R.font.inter_semibold, FontWeight.SemiBold),
+    Font(R.font.inter_bold, FontWeight.Bold),
+)
+
+val JetBrainsMonoFamily = FontFamily(
+    Font(R.font.jetbrains_mono_regular, FontWeight.Normal),
+    Font(R.font.jetbrains_mono_medium, FontWeight.Medium),
+    Font(R.font.jetbrains_mono_bold, FontWeight.Bold),
+)
+
+val LocalIsDarkTheme = compositionLocalOf { false }
 
 object PureLiftColors {
-    val AmoledBlack = Color(0xFF000000)
-    val SurfaceDark = Color(0xFF0A0D14)
-    val SurfaceElevated = Color(0xFF111722)
-    val SurfaceHighlight = Color(0xFF1A2232)
-    val SurfaceHighest = Color(0xFF232E42)
+    // Swiss Editorial Light tokens
+    val AlabasterCanvas = Color(0xFFF3F2ED)
+    val PaperWhite = Color(0xFFFFFFFF)
+    val AlabasterInset = Color(0xFFE9E7DF)
+    val HairlineLight = Color(0xFFDCD9CE)
+    val InkBlack = Color(0xFF111214)
+    val InkMuted = Color(0xFF6B6A65)
 
-    val ElectricBlue = Color(0xFF3B82F6)
-    val ElectricBlueDim = Color(0xFF172C52)
-    val CobaltPillBg = Color(0xFF182742)
-    val CobaltPillFg = Color(0xFF93C5FD)
+    // Monolith Dark tokens
+    val MonolithCanvas = Color(0xFF0B0B0D)
+    val MonolithBlack = Color(0xFF111214)
+    val MonolithSurface = Color(0xFF1D1F24)
+    val MonolithCardDark = Color(0xFF16171C)
+    val MonolithBorder = Color(0xFF2B2D34)
+    val MonolithText = Color(0xFFF7F6F2)
+    val MonolithMuted = Color(0xFF8C8E94)
 
-    val Amber = Color(0xFFF59E0B)
-    val AmberDim = Color(0xFF3A280A)
-    val Emerald = Color(0xFF22C55E)
-    val EmeraldDim = Color(0xFF0D2E1A)
-    val WarmupOrange = Color(0xFFFB923C)
-    val WarmupOrangeDim = Color(0xFF331C0D)
-    val CooldownViolet = Color(0xFFA78BFA)
-    val CooldownVioletDim = Color(0xFF241B3E)
-    val DangerRed = Color(0xFFF43F5E)
-    val DangerRedDim = Color(0xFF38141E)
+    // Single signal accent: Vermilion
+    val Vermilion = Color(0xFFFF4A1C)
+    val VermilionLightDim = Color(0xFFFFECE6)
+    val VermilionDarkDim = Color(0xFF3A160D)
 
-    val MutedText = Color(0xFF8C98AB)
-    val BorderDark = Color(0xFF2B3548)
-    val BorderHairline = Color(0xFF1D2636)
+    // Phase & semantic accents kept restrained to Swiss palette
+    val AmoledBlack = MonolithCanvas
+    val SurfaceDark = Color(0xFF121316)
+    val SurfaceElevated = MonolithCardDark
+    val SurfaceHighlight = Color(0xFF202229)
+    val SurfaceHighest = Color(0xFF2A2C35)
+
+    val ElectricBlue = Vermilion
+    val ElectricBlueDim = VermilionDarkDim
+    val CobaltPillBg = Color(0xFF111214)
+    val CobaltPillFg = MonolithText
+
+    val Amber = Vermilion
+    val AmberDim = VermilionDarkDim
+    val Emerald = Color(0xFF16A34A)
+    val EmeraldDim = Color(0xFF102A1A)
+    val EmeraldLightDim = Color(0xFFE8F7EE)
+    val WarmupOrange = Color(0xFFD95B26)
+    val WarmupOrangeDim = Color(0xFFFFEFE8)
+    val WarmupOrangeDarkDim = Color(0xFF351A10)
+    val CooldownViolet = Color(0xFF52525B)
+    val CooldownVioletDim = Color(0xFFECEBE6)
+    val CooldownVioletDarkDim = Color(0xFF23252C)
+    val DangerRed = Color(0xFFDC2626)
+    val DangerRedDim = Color(0xFF361518)
+    val DangerRedLightDim = Color(0xFFFEECEB)
+
+    val MutedText = InkMuted
+    val BorderDark = Color(0xFF323540)
+    val BorderHairline = Color(0xFF24262E)
 
     val SupersetPalette = listOf(
-        Color(0xFF38BDF8),
-        Color(0xFFF59E0B),
-        Color(0xFFA78BFA),
-        Color(0xFF22C55E),
-        Color(0xFFFB7185),
+        Vermilion,
+        Color(0xFF111214),
+        Color(0xFF6B6A65),
+        Color(0xFF16A34A),
+        Color(0xFFD97706),
     )
+
+    @Composable
+    fun vermilionTint(): Color = if (LocalIsDarkTheme.current) VermilionDarkDim else VermilionLightDim
+
+    @Composable
+    fun emeraldTint(): Color = if (LocalIsDarkTheme.current) EmeraldDim else EmeraldLightDim
+
+    @Composable
+    fun dangerTint(): Color = if (LocalIsDarkTheme.current) DangerRedDim else DangerRedLightDim
+
+    @Composable
+    fun warmupTint(): Color = if (LocalIsDarkTheme.current) WarmupOrangeDarkDim else WarmupOrangeDim
+
+    @Composable
+    fun cooldownTint(): Color = if (LocalIsDarkTheme.current) CooldownVioletDarkDim else CooldownVioletDim
+
+    @Composable
+    fun mainTint(): Color = if (LocalIsDarkTheme.current) VermilionDarkDim else VermilionLightDim
 }
 
-private val AmoledColorScheme = darkColorScheme(
-    primary = PureLiftColors.ElectricBlue,
+private val SwissLightColorScheme = lightColorScheme(
+    primary = PureLiftColors.Vermilion,
     onPrimary = Color.White,
-    primaryContainer = PureLiftColors.ElectricBlueDim,
-    onPrimaryContainer = Color(0xFFDBEAFE),
-    secondary = Color(0xFF94A3B8),
-    onSecondary = Color(0xFF0B1220),
-    secondaryContainer = PureLiftColors.CobaltPillBg,
-    onSecondaryContainer = PureLiftColors.CobaltPillFg,
+    primaryContainer = PureLiftColors.VermilionLightDim,
+    onPrimaryContainer = PureLiftColors.Vermilion,
+    secondary = PureLiftColors.InkBlack,
+    onSecondary = PureLiftColors.MonolithText,
+    secondaryContainer = PureLiftColors.InkBlack,
+    onSecondaryContainer = PureLiftColors.MonolithText,
     tertiary = PureLiftColors.Emerald,
-    onTertiary = Color(0xFF052E16),
+    onTertiary = Color.White,
+    tertiaryContainer = PureLiftColors.EmeraldLightDim,
+    onTertiaryContainer = Color(0xFF14532D),
+    background = PureLiftColors.AlabasterCanvas,
+    onBackground = PureLiftColors.InkBlack,
+    surface = PureLiftColors.PaperWhite,
+    onSurface = PureLiftColors.InkBlack,
+    surfaceVariant = PureLiftColors.AlabasterInset,
+    onSurfaceVariant = PureLiftColors.InkMuted,
+    surfaceContainerLowest = PureLiftColors.PaperWhite,
+    surfaceContainerLow = Color(0xFFFAF9F6),
+    surfaceContainer = PureLiftColors.PaperWhite,
+    surfaceContainerHigh = PureLiftColors.AlabasterInset,
+    surfaceContainerHighest = Color(0xFFDFDDD3),
+    outline = Color(0xFFCFCBC0),
+    outlineVariant = PureLiftColors.HairlineLight,
+    error = PureLiftColors.DangerRed,
+    onError = Color.White,
+    errorContainer = PureLiftColors.DangerRedLightDim,
+    onErrorContainer = Color(0xFF7F1D1D),
+)
+
+private val MonolithDarkColorScheme = darkColorScheme(
+    primary = PureLiftColors.Vermilion,
+    onPrimary = Color.White,
+    primaryContainer = PureLiftColors.VermilionDarkDim,
+    onPrimaryContainer = Color(0xFFFFB5A1),
+    secondary = PureLiftColors.MonolithText,
+    onSecondary = PureLiftColors.MonolithBlack,
+    secondaryContainer = PureLiftColors.MonolithText,
+    onSecondaryContainer = PureLiftColors.MonolithBlack,
+    tertiary = PureLiftColors.Emerald,
+    onTertiary = Color.Black,
     tertiaryContainer = PureLiftColors.EmeraldDim,
     onTertiaryContainer = Color(0xFFBBF7D0),
-    background = PureLiftColors.AmoledBlack,
-    onBackground = Color(0xFFF3F6FB),
+    background = PureLiftColors.MonolithCanvas,
+    onBackground = PureLiftColors.MonolithText,
     surface = PureLiftColors.SurfaceDark,
-    onSurface = Color(0xFFF3F6FB),
-    surfaceVariant = PureLiftColors.SurfaceElevated,
-    onSurfaceVariant = PureLiftColors.MutedText,
-    surfaceContainerLowest = Color(0xFF05070B),
-    surfaceContainerLow = Color(0xFF0D1119),
-    surfaceContainer = PureLiftColors.SurfaceElevated,
+    onSurface = PureLiftColors.MonolithText,
+    surfaceVariant = PureLiftColors.MonolithCardDark,
+    onSurfaceVariant = PureLiftColors.MonolithMuted,
+    surfaceContainerLowest = Color(0xFF0E0F12),
+    surfaceContainerLow = PureLiftColors.SurfaceDark,
+    surfaceContainer = PureLiftColors.MonolithCardDark,
     surfaceContainerHigh = PureLiftColors.SurfaceHighlight,
     surfaceContainerHighest = PureLiftColors.SurfaceHighest,
     outline = PureLiftColors.BorderDark,
@@ -76,119 +179,103 @@ private val AmoledColorScheme = darkColorScheme(
     error = PureLiftColors.DangerRed,
     onError = Color.White,
     errorContainer = PureLiftColors.DangerRedDim,
-    onErrorContainer = Color(0xFFFFD6DF),
-)
-
-private val LightColorScheme = lightColorScheme(
-    primary = Color(0xFF2563EB),
-    onPrimary = Color.White,
-    primaryContainer = Color(0xFFDBEAFE),
-    onPrimaryContainer = Color(0xFF1E3A8A),
-    secondary = Color(0xFF475569),
-    onSecondary = Color.White,
-    secondaryContainer = Color(0xFFDBEAFE),
-    onSecondaryContainer = Color(0xFF1D4ED8),
-    tertiary = Color(0xFF16A34A),
-    onTertiary = Color.White,
-    tertiaryContainer = Color(0xFFDCFCE7),
-    onTertiaryContainer = Color(0xFF14532D),
-    background = Color(0xFFF4F6FA),
-    onBackground = Color(0xFF0F172A),
-    surface = Color.White,
-    onSurface = Color(0xFF0F172A),
-    surfaceVariant = Color(0xFFEEF2F7),
-    onSurfaceVariant = Color(0xFF526176),
-    surfaceContainerLowest = Color.White,
-    surfaceContainerLow = Color(0xFFF8FAFC),
-    surfaceContainer = Color.White,
-    surfaceContainerHigh = Color(0xFFEEF2F7),
-    surfaceContainerHighest = Color(0xFFE2E8F0),
-    outline = Color(0xFFCBD5E1),
-    outlineVariant = Color(0xFFE2E8F0),
-    error = Color(0xFFE11D48),
-    onError = Color.White,
-    errorContainer = Color(0xFFFFE4E6),
-    onErrorContainer = Color(0xFF881337),
+    onErrorContainer = Color(0xFFFECACA),
 )
 
 private val PureLiftTypography = Typography(
-    headlineMedium = TextStyle(
-        fontFamily = FontFamily.SansSerif,
+    displaySmall = TextStyle(
+        fontFamily = SpaceGroteskFamily,
         fontWeight = FontWeight.Bold,
-        fontSize = 26.sp,
+        fontSize = 34.sp,
+        lineHeight = 38.sp,
+        letterSpacing = (-1.2).sp,
+    ),
+    headlineMedium = TextStyle(
+        fontFamily = SpaceGroteskFamily,
+        fontWeight = FontWeight.Bold,
+        fontSize = 28.sp,
         lineHeight = 32.sp,
-        letterSpacing = (-0.5).sp,
+        letterSpacing = (-0.9).sp,
     ),
     headlineSmall = TextStyle(
-        fontFamily = FontFamily.SansSerif,
+        fontFamily = SpaceGroteskFamily,
         fontWeight = FontWeight.Bold,
         fontSize = 22.sp,
-        lineHeight = 28.sp,
-        letterSpacing = (-0.3).sp,
+        lineHeight = 27.sp,
+        letterSpacing = (-0.6).sp,
     ),
     titleLarge = TextStyle(
-        fontFamily = FontFamily.SansSerif,
+        fontFamily = SpaceGroteskFamily,
         fontWeight = FontWeight.Bold,
         fontSize = 19.sp,
-        lineHeight = 25.sp,
-        letterSpacing = (-0.2).sp,
+        lineHeight = 24.sp,
+        letterSpacing = (-0.4).sp,
     ),
     titleMedium = TextStyle(
-        fontFamily = FontFamily.SansSerif,
+        fontFamily = SpaceGroteskFamily,
         fontWeight = FontWeight.SemiBold,
         fontSize = 16.sp,
-        lineHeight = 22.sp,
+        lineHeight = 21.sp,
+        letterSpacing = (-0.2).sp,
     ),
     titleSmall = TextStyle(
-        fontFamily = FontFamily.SansSerif,
+        fontFamily = InterFamily,
         fontWeight = FontWeight.SemiBold,
         fontSize = 14.sp,
-        lineHeight = 20.sp,
+        lineHeight = 19.sp,
     ),
     bodyMedium = TextStyle(
-        fontFamily = FontFamily.SansSerif,
+        fontFamily = InterFamily,
         fontWeight = FontWeight.Normal,
         fontSize = 14.sp,
         lineHeight = 20.sp,
     ),
     bodySmall = TextStyle(
-        fontFamily = FontFamily.SansSerif,
+        fontFamily = InterFamily,
         fontWeight = FontWeight.Normal,
         fontSize = 12.5.sp,
         lineHeight = 17.sp,
     ),
     labelLarge = TextStyle(
-        fontFamily = FontFamily.SansSerif,
+        fontFamily = InterFamily,
         fontWeight = FontWeight.SemiBold,
         fontSize = 13.sp,
         lineHeight = 18.sp,
         fontFeatureSettings = "tnum",
     ),
     labelMedium = TextStyle(
-        fontFamily = FontFamily.SansSerif,
-        fontWeight = FontWeight.SemiBold,
-        fontSize = 12.sp,
-        lineHeight = 16.sp,
+        fontFamily = JetBrainsMonoFamily,
+        fontWeight = FontWeight.Medium,
+        fontSize = 11.5.sp,
+        lineHeight = 15.sp,
+        letterSpacing = 0.4.sp,
         fontFeatureSettings = "tnum",
     ),
     labelSmall = TextStyle(
-        fontFamily = FontFamily.SansSerif,
-        fontWeight = FontWeight.Medium,
-        fontSize = 11.sp,
+        fontFamily = JetBrainsMonoFamily,
+        fontWeight = FontWeight.Normal,
+        fontSize = 10.5.sp,
         lineHeight = 14.sp,
-        letterSpacing = 0.3.sp,
+        letterSpacing = 0.6.sp,
         fontFeatureSettings = "tnum",
     ),
 )
 
+val MonoTextStyle = TextStyle(
+    fontFamily = JetBrainsMonoFamily,
+    fontFeatureSettings = "tnum",
+)
+
 @Composable
 fun PureLiftTheme(
-    darkTheme: Boolean = true,
+    darkTheme: Boolean = false,
     content: @Composable () -> Unit,
 ) {
-    MaterialTheme(
-        colorScheme = if (darkTheme) AmoledColorScheme else LightColorScheme,
-        typography = PureLiftTypography,
-        content = content,
-    )
+    CompositionLocalProvider(LocalIsDarkTheme provides darkTheme) {
+        MaterialTheme(
+            colorScheme = if (darkTheme) MonolithDarkColorScheme else SwissLightColorScheme,
+            typography = PureLiftTypography,
+            content = content,
+        )
+    }
 }

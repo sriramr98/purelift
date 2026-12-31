@@ -20,6 +20,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
@@ -46,6 +47,7 @@ import com.purelift.app.ui.theme.PureLiftColors
 import com.purelift.app.ui.workout.ActiveWorkoutScreen
 import com.purelift.app.ui.workout.WorkoutHubScreen
 import com.purelift.core.domain.UnitConverter
+import com.purelift.core.model.ThemeMode
 import com.purelift.core.model.UserPreferences
 import kotlinx.coroutines.delay
 
@@ -75,6 +77,14 @@ fun PureLiftApp(container: AppContainer, activity: FragmentActivity) {
 
     val showBottomBar = bottomTabs.any { it.route == currentRoute }
 
+    // One-time migration from v0.2.0 dark default to Swiss Light default
+    LaunchedEffect(prefsNullable?.swissThemeApplied) {
+        val current = prefsNullable ?: return@LaunchedEffect
+        if (!current.swissThemeApplied) {
+            container.prefsRepo.update { it.copy(themeMode = ThemeMode.LIGHT, swissThemeApplied = true) }
+        }
+    }
+
     startupError?.let { errorText ->
         Box(
             modifier = Modifier
@@ -86,12 +96,7 @@ fun PureLiftApp(container: AppContainer, activity: FragmentActivity) {
             contentAlignment = Alignment.Center,
         ) {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
-                Text(
-                    "Startup Error",
-                    style = MaterialTheme.typography.headlineSmall,
-                    color = PureLiftColors.DangerRed,
-                    fontWeight = FontWeight.Bold,
-                )
+                Text("Startup Error", style = MaterialTheme.typography.headlineSmall, color = PureLiftColors.DangerRed)
                 Text(
                     errorText.take(1600),
                     style = MaterialTheme.typography.bodySmall,
@@ -106,12 +111,12 @@ fun PureLiftApp(container: AppContainer, activity: FragmentActivity) {
                     OutlinedButton(
                         onClick = { copyToClipboard(context, "PureLift Startup Error", errorText) },
                         modifier = Modifier.weight(1f).height(46.dp),
-                        shape = RoundedCornerShape(12.dp),
+                        shape = RoundedCornerShape(999.dp),
                     ) { Text("Copy Error") }
                     Button(
                         onClick = { container.retryStartup() },
                         modifier = Modifier.weight(1f).height(46.dp),
-                        shape = RoundedCornerShape(12.dp),
+                        shape = RoundedCornerShape(999.dp),
                     ) { Text("Retry") }
                 }
             }
@@ -125,8 +130,8 @@ fun PureLiftApp(container: AppContainer, activity: FragmentActivity) {
             contentAlignment = Alignment.Center,
         ) {
             Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                CircularProgressIndicator(color = MaterialTheme.colorScheme.primary, strokeWidth = 3.dp)
-                Text("Preparing PureLift…", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                CircularProgressIndicator(color = PureLiftColors.Vermilion, strokeWidth = 2.5.dp)
+                Text("PURELIFT", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
         return
@@ -150,7 +155,6 @@ fun PureLiftApp(container: AppContainer, activity: FragmentActivity) {
         return
     }
 
-    // Live elapsed ticking for the minimized Active Workout resume bar
     var miniElapsedSec by remember { mutableIntStateOf(0) }
     LaunchedEffect(activeWorkout?.workout?.id, activeWorkout?.workout?.startedAtEpochMs) {
         val startMs = activeWorkout?.workout?.startedAtEpochMs ?: return@LaunchedEffect
@@ -160,163 +164,11 @@ fun PureLiftApp(container: AppContainer, activity: FragmentActivity) {
         }
     }
 
-    Scaffold(
-        containerColor = MaterialTheme.colorScheme.background,
-        contentWindowInsets = WindowInsets(0, 0, 0, 0),
-        bottomBar = {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(MaterialTheme.colorScheme.surfaceContainerLowest)
-                    .navigationBarsPadding(),
-            ) {
-                // Cross-tab Rest Timer Bar with progress indicator
-                AnimatedVisibility(visible = restTimer.isRunning && currentRoute != "active_workout") {
-                    Surface(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 12.dp, vertical = 6.dp),
-                        shape = RoundedCornerShape(14.dp),
-                        color = MaterialTheme.colorScheme.surfaceContainer,
-                        border = BorderStroke(1.dp, PureLiftColors.Amber.copy(alpha = 0.45f)),
-                    ) {
-                        Column {
-                            val total = restTimer.totalSeconds.coerceAtLeast(1).toFloat()
-                            PureLiftProgressBar(
-                                progress = (restTimer.remainingSeconds / total).coerceIn(0f, 1f),
-                                color = PureLiftColors.Amber,
-                                trackColor = PureLiftColors.AmberDim,
-                                height = 4.dp,
-                            )
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 12.dp, vertical = 8.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            ) {
-                                Icon(Icons.Default.Timer, contentDescription = null, tint = PureLiftColors.Amber, modifier = Modifier.size(18.dp))
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        UnitConverter.formatDuration(restTimer.remainingSeconds),
-                                        color = PureLiftColors.Amber,
-                                        style = MaterialTheme.typography.titleSmall,
-                                        fontWeight = FontWeight.Bold,
-                                    )
-                                    Text(
-                                        restTimer.label,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        style = MaterialTheme.typography.labelSmall,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                }
-                                MiniTimerPill("-15") { container.restTimer.adjust(-15) }
-                                MiniTimerPill("+15") { container.restTimer.adjust(15) }
-                                MiniTimerPill("Skip", accent = true) { container.restTimer.skip() }
-                            }
-                        }
-                    }
-                }
-
-                // Minimized Active Workout resume bar with pulsing live indicator + elapsed clock
-                AnimatedVisibility(visible = activeWorkout != null && showBottomBar) {
-                    val aw = activeWorkout
-                    val doneSets = aw?.exercises?.sumOf { ex -> ex.sets.count { it.isCompleted } } ?: 0
-                    val totalSets = aw?.exercises?.sumOf { it.sets.size } ?: 0
-                    val pulse = rememberInfiniteTransition(label = "liveDot")
-                    val dotAlpha by pulse.animateFloat(
-                        initialValue = 1f,
-                        targetValue = 0.35f,
-                        animationSpec = infiniteRepeatable(tween(900), RepeatMode.Reverse),
-                        label = "dotAlpha",
-                    )
-
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 12.dp, vertical = 6.dp)
-                            .clip(RoundedCornerShape(14.dp))
-                            .background(MaterialTheme.colorScheme.primary)
-                            .clickable { navController.navigate("active_workout") }
-                            .padding(horizontal = 14.dp, vertical = 12.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(10.dp)
-                                .alpha(dotAlpha)
-                                .clip(CircleShape)
-                                .background(PureLiftColors.Emerald),
-                        )
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                aw?.workout?.title ?: "Active Workout",
-                                color = Color.White,
-                                style = MaterialTheme.typography.titleSmall,
-                                fontWeight = FontWeight.Bold,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                            Text(
-                                "${UnitConverter.formatDuration(miniElapsedSec)} · $doneSets/$totalSets sets done",
-                                color = Color.White.copy(alpha = 0.85f),
-                                style = MaterialTheme.typography.labelSmall,
-                            )
-                        }
-                        Icon(Icons.Default.ChevronRight, contentDescription = "Resume", tint = Color.White)
-                    }
-                }
-
-                if (showBottomBar) {
-                    HorizontalDivider(
-                        thickness = 1.dp,
-                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f),
-                    )
-                    NavigationBar(
-                        containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
-                        windowInsets = WindowInsets(0, 0, 0, 0),
-                        tonalElevation = 0.dp,
-                    ) {
-                        bottomTabs.forEach { tab ->
-                            val selected = currentRoute == tab.route
-                            NavigationBarItem(
-                                selected = selected,
-                                onClick = {
-                                    navController.navigate(tab.route) {
-                                        popUpTo("hub") { saveState = true }
-                                        launchSingleTop = true
-                                        restoreState = true
-                                    }
-                                },
-                                icon = { Icon(tab.icon, contentDescription = tab.label) },
-                                label = {
-                                    Text(
-                                        tab.label,
-                                        style = MaterialTheme.typography.labelSmall,
-                                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                                        maxLines = 1,
-                                    )
-                                },
-                                colors = NavigationBarItemDefaults.colors(
-                                    indicatorColor = MaterialTheme.colorScheme.secondaryContainer,
-                                    selectedIconColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                                    selectedTextColor = MaterialTheme.colorScheme.onSurface,
-                                    unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                                ),
-                            )
-                        }
-                    }
-                }
-            }
-        },
-    ) { innerPadding ->
+    Box(modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
         NavHost(
             navController = navController,
             startDestination = "hub",
-            modifier = Modifier.padding(innerPadding),
+            modifier = Modifier.fillMaxSize(),
         ) {
             composable("hub") {
                 WorkoutHubScreen(
@@ -391,28 +243,181 @@ fun PureLiftApp(container: AppContainer, activity: FragmentActivity) {
             composable("settings") {
                 SettingsScreen(
                     container = container,
-                    onReplayOnboarding = {
-                        // Replay sets hasCompletedOnboarding = false only when user explicitly asks
-                    },
+                    onReplayOnboarding = { forceOnboarding = true },
                 )
+            }
+        }
+
+        // Floating Bottom Overlay: Cross-tab Rest Strip + Resume Pill + Signature Floating Capsule Dock
+        if (showBottomBar) {
+            Column(
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .navigationBarsPadding()
+                    .padding(horizontal = 20.dp)
+                    .padding(bottom = 12.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                AnimatedVisibility(visible = restTimer.isRunning && currentRoute != "active_workout") {
+                    Surface(
+                        shape = RoundedCornerShape(16.dp),
+                        color = PureLiftColors.MonolithBlack,
+                        border = BorderStroke(1.dp, PureLiftColors.MonolithBorder),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Column {
+                            val total = restTimer.totalSeconds.coerceAtLeast(1).toFloat()
+                            PureLiftProgressBar(
+                                progress = (restTimer.remainingSeconds / total).coerceIn(0f, 1f),
+                                color = PureLiftColors.Vermilion,
+                                trackColor = PureLiftColors.MonolithSurface,
+                                height = 3.dp,
+                            )
+                            Row(
+                                modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 9.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                Text(
+                                    UnitConverter.formatDuration(restTimer.remainingSeconds),
+                                    style = MaterialTheme.typography.titleMedium,
+                                    color = PureLiftColors.MonolithText,
+                                    fontWeight = FontWeight.Bold,
+                                )
+                                Text(
+                                    "REST · ${restTimer.label}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = PureLiftColors.MonolithMuted,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                MiniDarkPill("-15") { container.restTimer.adjust(-15) }
+                                MiniDarkPill("+15") { container.restTimer.adjust(15) }
+                                MiniDarkPill("Skip", accent = true) { container.restTimer.skip() }
+                            }
+                        }
+                    }
+                }
+
+                AnimatedVisibility(visible = activeWorkout != null) {
+                    val aw = activeWorkout
+                    val pulse = rememberInfiniteTransition(label = "liveDot")
+                    val dotAlpha by pulse.animateFloat(
+                        initialValue = 1f,
+                        targetValue = 0.3f,
+                        animationSpec = infiniteRepeatable(tween(900), RepeatMode.Reverse),
+                        label = "dotAlpha",
+                    )
+                    Surface(
+                        shape = RoundedCornerShape(999.dp),
+                        color = PureLiftColors.MonolithBlack,
+                        border = BorderStroke(1.dp, PureLiftColors.MonolithBorder),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .shadow(10.dp, RoundedCornerShape(999.dp))
+                            .clip(RoundedCornerShape(999.dp))
+                            .clickable { navController.navigate("active_workout") },
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 18.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(7.dp)
+                                    .alpha(dotAlpha)
+                                    .clip(CircleShape)
+                                    .background(PureLiftColors.Vermilion),
+                            )
+                            Text(
+                                aw?.workout?.title ?: "Active Workout",
+                                color = PureLiftColors.MonolithText,
+                                style = MaterialTheme.typography.titleSmall,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f),
+                            )
+                            Text(
+                                UnitConverter.formatDuration(miniElapsedSec),
+                                color = PureLiftColors.Vermilion,
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.Bold,
+                            )
+                            Icon(Icons.Default.ChevronRight, contentDescription = "Resume", tint = PureLiftColors.MonolithMuted, modifier = Modifier.size(18.dp))
+                        }
+                    }
+                }
+
+                // Floating Capsule Bottom Navigation Dock
+                Surface(
+                    shape = RoundedCornerShape(999.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainer,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                    modifier = Modifier
+                        .shadow(elevation = 14.dp, shape = RoundedCornerShape(999.dp), ambientColor = Color.Black.copy(alpha = 0.08f), spotColor = Color.Black.copy(alpha = 0.12f))
+                        .height(60.dp)
+                        .fillMaxWidth(),
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxSize().padding(horizontal = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceEvenly,
+                    ) {
+                        bottomTabs.forEach { tab ->
+                            val selected = currentRoute == tab.route
+                            Column(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .fillMaxHeight()
+                                    .clip(RoundedCornerShape(999.dp))
+                                    .clickable {
+                                        navController.navigate(tab.route) {
+                                            popUpTo("hub") { saveState = true }
+                                            launchSingleTop = true
+                                            restoreState = true
+                                        }
+                                    },
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.Center,
+                            ) {
+                                Icon(
+                                    imageVector = tab.icon,
+                                    contentDescription = tab.label,
+                                    tint = if (selected) MaterialTheme.colorScheme.onBackground else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(22.dp),
+                                )
+                                Spacer(Modifier.height(4.dp))
+                                Box(
+                                    modifier = Modifier
+                                        .size(4.dp)
+                                        .clip(CircleShape)
+                                        .background(if (selected) PureLiftColors.Vermilion else Color.Transparent),
+                                )
+                            }
+                        }
+                    }
+                }
             }
         }
     }
 }
 
 @Composable
-private fun MiniTimerPill(label: String, accent: Boolean = false, onClick: () -> Unit) {
-    val bg = if (accent) PureLiftColors.Amber else MaterialTheme.colorScheme.surfaceContainerHigh
-    val fg = if (accent) Color.Black else MaterialTheme.colorScheme.onSurface
+private fun MiniDarkPill(label: String, accent: Boolean = false, onClick: () -> Unit) {
+    val bg = if (accent) PureLiftColors.Vermilion else PureLiftColors.MonolithSurface
     Box(
         modifier = Modifier
-            .height(32.dp)
-            .clip(RoundedCornerShape(8.dp))
+            .height(30.dp)
+            .clip(RoundedCornerShape(999.dp))
             .background(bg)
             .clickable(onClick = onClick)
             .padding(horizontal = 10.dp),
         contentAlignment = Alignment.Center,
     ) {
-        Text(label, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = fg)
+        Text(label, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = Color.White)
     }
 }

@@ -14,8 +14,8 @@ android {
         applicationId = "com.purelift"
         minSdk = 29
         targetSdk = 35
-        versionCode = 3
-        versionName = "1.1.0"
+        versionCode = 4
+        versionName = "1.2.0"
         val sentryDsn = ((findProperty("SENTRY_DSN") as String?) ?: System.getenv("SENTRY_DSN") ?: "").replace("\"", "")
         buildConfigField("String", "SENTRY_DSN", "\"$sentryDsn\"")
     }

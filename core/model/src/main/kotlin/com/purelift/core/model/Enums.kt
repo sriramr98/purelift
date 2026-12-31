@@ -23,8 +23,8 @@ enum class EffortMetric(val label: String) {
 
 @Serializable
 enum class ThemeMode(val label: String) {
-    AMOLED_DARK("AMOLED Dark"),
-    LIGHT("Light"),
+    AMOLED_DARK("Monolith Dark"),
+    LIGHT("Swiss Light"),
     SYSTEM("System"),
 }
 

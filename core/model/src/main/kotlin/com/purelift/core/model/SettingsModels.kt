@@ -7,7 +7,7 @@ data class UserPreferences(
     val defaultWeightUnit: WeightUnit = WeightUnit.KG,
     val defaultMeasurementUnit: MeasurementUnit = MeasurementUnit.CM,
     val effortMetric: EffortMetric = EffortMetric.RPE,
-    val themeMode: ThemeMode = ThemeMode.AMOLED_DARK,
+    val themeMode: ThemeMode = ThemeMode.LIGHT,
     val defaultRestSeconds: Int = 90,
     val autoStartRestTimer: Boolean = true,
     val restSoundEnabled: Boolean = true,
@@ -23,4 +23,5 @@ data class UserPreferences(
     val healthConnectAutoSync: Boolean = true,
     val autoSuggestMobility: Boolean = true,
     val hasCompletedOnboarding: Boolean = false,
+    val swissThemeApplied: Boolean = false,
 )
